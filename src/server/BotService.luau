@@ -136,7 +136,8 @@ local function think(model: Model, info: BotInfo)
 					other.Parent = stash
 				end
 			end
-			humanoid:EquipTool(tool)
+			-- Putting a tool inside a character makes them hold it
+			tool.Parent = model
 		end
 		return tool
 	end
