@@ -7,7 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
+local HttpService = game:GetService("HttpService")
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local WeaponConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local hitConfirm = remotes:WaitForChild("HitConfirm") :: RemoteEvent
 local killFeed = remotes:WaitForChild("KillFeed") :: RemoteEvent
@@ -169,14 +171,15 @@ local function updateRound()
 	local message = ReplicatedStorage:GetAttribute("Message") or ""
 	local mapName = ReplicatedStorage:GetAttribute("MapName") or "Random"
 	if state == "Playing" then
-		roundLabel.Text = string.format("%s   |   %s   |   Your kills: %d / %d", formatTime(timeLeft), mapName, myKills(), GameConfig.KillsToWin)
+		local modeName = ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All"
+		roundLabel.Text = string.format("%s   |   %s on %s   |   Your kills: %d / %d", formatTime(timeLeft), modeName, mapName, myKills(), GameConfig.KillsToWin)
 		banner.Visible = false
 	elseif state == "RoundOver" then
 		roundLabel.Text = "Match over"
 		banner.Text = message
 		banner.Visible = true
 	else
-		roundLabel.Text = string.format("Lobby: stand on a pad to vote. Next map: %s (%d)", mapName, timeLeft)
+		roundLabel.Text = string.format("Lobby: next match in %d", timeLeft)
 		banner.Visible = false
 	end
 end
@@ -190,17 +193,17 @@ updateRound()
 label({
 	Size = UDim2.fromOffset(420, 80),
 	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -20, 1, -90),
+	Position = UDim2.new(1, -20, 1, -20),
 	TextSize = 16,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	TextTransparency = 0.2,
-	Text = "1-4: pick food   Click: fire   Right-click: zoom\nShift: dash   C: slide   Space in air: double jump\nTab: scoreboard",
+	Text = "1-4: pick weapon   Click: fire   R: reload   Right-click: zoom\nShift: dash   C: slide   Space in air: double jump\nB: store   V: vote menu   Tab: player list",
 })
 
 -- Kill feed (left side)
 local feed = Instance.new("Frame")
 feed.Size = UDim2.fromOffset(380, 160)
-feed.Position = UDim2.fromOffset(20, 60)
+feed.Position = UDim2.fromOffset(20, 115)
 feed.BackgroundTransparency = 1
 feed.Parent = gui
 local layout = Instance.new("UIListLayout")
@@ -250,3 +253,141 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 		end
 	end)
 end)
+
+-- Coins (above the health bar)
+local coinsLabel = label({
+	Size = UDim2.fromOffset(260, 26),
+	Position = UDim2.new(0, 20, 1, -78),
+	TextSize = 22,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(255, 215, 80),
+	Text = "",
+})
+task.spawn(function()
+	local leaderstats = player:WaitForChild("leaderstats")
+	local coins = leaderstats:WaitForChild(GameConfig.CurrencyName) :: IntValue
+	local last = coins.Value
+	local function update()
+		coinsLabel.Text = coins.Value .. " " .. GameConfig.CurrencyName
+		local gained = coins.Value - last
+		last = coins.Value
+		if gained > 0 then
+			-- Little "+10" that floats up
+			local pop = label({
+				Size = UDim2.fromOffset(120, 26),
+				Position = UDim2.new(0, 160, 1, -78),
+				TextSize = 22,
+				TextColor3 = Color3.fromRGB(255, 230, 120),
+				Text = "+" .. gained,
+			})
+			TweenService:Create(pop, TweenInfo.new(1), { Position = UDim2.new(0, 160, 1, -118), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			task.delay(1, function()
+				pop:Destroy()
+			end)
+		end
+	end
+	coins.Changed:Connect(update)
+	update()
+end)
+
+-- Ammo and weapon name (bottom right, above the controls help)
+local weaponLabel = label({
+	Size = UDim2.fromOffset(360, 26),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -150),
+	TextSize = 22,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "",
+})
+local ammoLabel = label({
+	Size = UDim2.fromOffset(360, 44),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -106),
+	TextSize = 40,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "",
+})
+
+local function updateWeapon()
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if not tool then
+		weaponLabel.Text = ""
+		ammoLabel.Text = ""
+		return
+	end
+	local stats = WeaponConfig.getStats(tool.Name, tool:GetAttribute("Rarity") or 1)
+	weaponLabel.Text = (if stats then stats.RarityName .. " " else "") .. tool.Name
+	weaponLabel.TextColor3 = if stats then stats.RarityColor else Color3.new(1, 1, 1)
+	local ammo = tool:GetAttribute("Ammo")
+	if tool:GetAttribute("Reloading") then
+		ammoLabel.Text = "Reloading..."
+		ammoLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+	elseif ammo ~= nil then
+		ammoLabel.Text = ammo .. " / " .. (tool:GetAttribute("MagSize") or ammo)
+		ammoLabel.TextColor3 = if ammo == 0 then Color3.fromRGB(255, 90, 80) else Color3.new(1, 1, 1)
+	else
+		ammoLabel.Text = ""
+	end
+end
+game:GetService("RunService").Heartbeat:Connect(updateWeapon)
+
+-- Match scoreboard (right side): everyone's kills, bots included
+local board = Instance.new("Frame")
+board.Size = UDim2.fromOffset(230, 0)
+board.AutomaticSize = Enum.AutomaticSize.Y
+board.AnchorPoint = Vector2.new(1, 0)
+board.Position = UDim2.new(1, -20, 0, 230)
+board.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+board.BackgroundTransparency = 0.4
+board.BorderSizePixel = 0
+board.Visible = false
+board.Parent = gui
+local boardLayout = Instance.new("UIListLayout")
+boardLayout.SortOrder = Enum.SortOrder.LayoutOrder
+boardLayout.Parent = board
+local boardPadding = Instance.new("UIPadding")
+boardPadding.PaddingLeft = UDim.new(0, 8)
+boardPadding.PaddingRight = UDim.new(0, 8)
+boardPadding.PaddingTop = UDim.new(0, 4)
+boardPadding.PaddingBottom = UDim.new(0, 4)
+boardPadding.Parent = board
+
+local function updateBoard()
+	for _, child in board:GetChildren() do
+		if child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	local state = ReplicatedStorage:GetAttribute("RoundState")
+	local raw = ReplicatedStorage:GetAttribute("Scoreboard")
+	board.Visible = (state == "Playing" or state == "RoundOver") and raw ~= nil
+	if not raw then
+		return
+	end
+	label({
+		Size = UDim2.new(1, 0, 0, 22),
+		Text = "SCORES   (kills / deaths)",
+		TextSize = 16,
+		TextColor3 = Color3.fromRGB(255, 200, 80),
+		LayoutOrder = 0,
+		Parent = board,
+	})
+	for i, entry in HttpService:JSONDecode(raw) do
+		if i > 8 then
+			break
+		end
+		label({
+			Size = UDim2.new(1, 0, 0, 20),
+			Text = string.format("%d. %s   %d / %d", i, entry.Name, entry.Kills, entry.Deaths),
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = if entry.Name == player.Name then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1),
+			LayoutOrder = i,
+			Parent = board,
+		})
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("Scoreboard"):Connect(updateBoard)
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateBoard)
+updateBoard()

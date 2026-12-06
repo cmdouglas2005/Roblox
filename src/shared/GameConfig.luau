@@ -2,13 +2,30 @@
 
 local GameConfig = {
 	RoundLength = 150, -- seconds in one match (2.5 minutes)
-	IntermissionLength = 20, -- seconds in the lobby to vote for the next map
+	IntermissionLength = 20, -- seconds in the lobby (the vote menu is open during this time)
 	RoundOverLength = 6, -- seconds the winner banner shows before going back to the lobby
 	KillsToWin = 15, -- first player to this many kills wins the match early
 
 	MaxHealth = 100,
 	RespawnTime = 2, -- seconds before you come back after being eaten
 	SpawnShieldTime = 2, -- seconds of protection right after spawning
+
+	-- Coins (spent in the store, press B or click the Store button)
+	CurrencyName = "Coins",
+	KillReward = 10, -- coins for each kill
+	PlayReward = 15, -- coins for finishing a match
+	WinReward = 50, -- extra coins for winning a match
+	SaveData = true, -- save coins and weapons between visits (needs API access, see README)
+
+	-- Bots join matches when there aren't enough real players.
+	-- The game adds bots until there are this many fighters in total (0 = no bots).
+	FillWithBotsTo = 6,
+	BotSkill = { Min = 0.25, Max = 0.9 }, -- each bot gets a random skill between these (1 = best)
+
+	-- Game modes players can vote for. (Only Free-for-All is built so far.)
+	Modes = {
+		{ Name = "Free-for-All", Description = "Every player for themselves" },
+	},
 
 	SodaHeal = 35, -- health from a soda pickup
 	SodaRespawnTime = 15, -- seconds before a soda comes back

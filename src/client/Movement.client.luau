@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local StatusRules = require(ReplicatedStorage.Shared:WaitForChild("StatusRules"))
 local Move = GameConfig.Movement
 
 local player = Players.LocalPlayer
@@ -93,6 +94,9 @@ local function trySlide()
 	if not onGround() or humanoid.MoveDirection.Magnitude < 0.1 then
 		return
 	end
+	if character and StatusRules.speedMultiplier(character) == 0 then
+		return
+	end
 	if os.clock() - lastSlide < Move.SlideTime + Move.SlideCooldown then
 		return
 	end
@@ -103,8 +107,11 @@ local function trySlide()
 end
 
 local function tryDash()
-	if not humanoid or not root or humanoid.Health <= 0 then
+	if not humanoid or not root or not character or humanoid.Health <= 0 then
 		return
+	end
+	if StatusRules.speedMultiplier(character) == 0 then
+		return -- stuck or slipping
 	end
 	if os.clock() - lastDash < Move.DashCooldown then
 		return
@@ -156,8 +163,18 @@ if player.Character then
 	task.spawn(onCharacterAdded, player.Character)
 end
 
--- Each frame: slow the slide/dash down over time, then end it
+-- Each frame: apply status effects (frozen, stuck, slipping), and slow the
+-- slide/dash down over time, then end it
 RunService.Heartbeat:Connect(function()
+	if humanoid and character then
+		local multiplier = StatusRules.speedMultiplier(character)
+		humanoid.WalkSpeed = Move.WalkSpeed * multiplier
+		humanoid.JumpPower = if multiplier == 0 then 0 else Move.JumpPower
+		humanoid.PlatformStand = StatusRules.isSlipping(character)
+		if multiplier == 0 and boostForce then
+			stopBoost()
+		end
+	end
 	if not boostForce then
 		return
 	end

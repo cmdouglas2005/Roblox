@@ -1,129 +1,98 @@
--- WeaponFactory: makes the food weapon Tools out of parts.
--- Each weapon gets a "Handle" (the part your hand holds) plus extra
--- decoration parts welded to it.
+-- WeaponFactory: makes a weapon Tool from its "Look" in WeaponConfig.
+-- Every weapon is a cartoon food shape (the Handle) with a colored stripe.
+-- Bigger "Look.Size" = bigger food in your hand.
+
+local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponConfig)
 
 local WeaponFactory = {}
 
-local function addPart(tool: Tool, handle: BasePart, props: { [string]: any }, offset: CFrame)
+local SHAPES = {
+	Block = Enum.PartType.Block,
+	Ball = Enum.PartType.Ball,
+	Cylinder = Enum.PartType.Cylinder,
+}
+
+local function newPart(name: string, look, size: Vector3, color: Color3): Part
 	local part = Instance.new("Part")
+	part.Name = name
+	part.Shape = SHAPES[look.Shape or "Block"] or Enum.PartType.Block
+	part.Size = size
+	part.Color = color
+	part.Material = Enum.Material.SmoothPlastic
 	part.CanCollide = false
+	part.CanQuery = false
 	part.Massless = true
-	part.Anchored = false
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	for key, value in props do
-		(part :: any)[key] = value
-	end
-	part.CFrame = handle.CFrame * offset
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = part
-	weld.Parent = part
-	part.Parent = tool
 	return part
 end
 
-local function makeHandle(tool: Tool, size: Vector3, color: Color3, material: Enum.Material?): Part
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = size
-	handle.Color = color
-	handle.Material = material or Enum.Material.SmoothPlastic
-	handle.CanCollide = false
-	handle.Massless = true
-	handle.TopSurface = Enum.SurfaceType.Smooth
-	handle.BottomSurface = Enum.SurfaceType.Smooth
-	handle.CFrame = CFrame.new()
-	handle.Parent = tool
-	return handle
-end
-
-local builders = {}
-
-builders["Ketchup Blaster"] = function(tool: Tool, config)
-	-- A squeeze bottle held sideways
-	local handle = makeHandle(tool, Vector3.new(0.9, 0.9, 2.2), config.Color)
-	addPart(tool, handle, {
-		Name = "Cap",
-		Size = Vector3.new(0.6, 0.6, 0.6),
-		Color = Color3.fromRGB(250, 250, 250),
-	}, CFrame.new(0, 0, -1.4))
-	addPart(tool, handle, {
-		Name = "Nozzle",
-		Size = Vector3.new(0.25, 0.25, 0.6),
-		Color = Color3.fromRGB(250, 250, 250),
-	}, CFrame.new(0, 0, -2))
-	addPart(tool, handle, {
-		Name = "Label",
-		Size = Vector3.new(0.95, 0.5, 1),
-		Color = Color3.fromRGB(255, 255, 255),
-	}, CFrame.new(0, 0, 0.2))
-	tool.Grip = CFrame.new(0, -0.2, 0.4)
-end
-
-builders["Corn Cob Sniper"] = function(tool: Tool, config)
-	-- A long corn cob with green husk leaves
-	local handle = makeHandle(tool, Vector3.new(0.8, 0.8, 4), config.Color, Enum.Material.Pebble)
-	addPart(tool, handle, {
-		Name = "Husk",
-		Size = Vector3.new(1, 0.2, 2),
-		Color = Color3.fromRGB(110, 170, 60),
-	}, CFrame.new(0, 0.4, 1.4) * CFrame.Angles(math.rad(-10), 0, 0))
-	addPart(tool, handle, {
-		Name = "Husk",
-		Size = Vector3.new(0.2, 1, 2),
-		Color = Color3.fromRGB(110, 170, 60),
-	}, CFrame.new(0.4, 0, 1.4) * CFrame.Angles(0, math.rad(10), 0))
-	tool.Grip = CFrame.new(0, -0.2, 0.8)
-end
-
-builders["Melon Lobber"] = function(tool: Tool, config)
-	-- A whole watermelon
-	local handle = makeHandle(tool, Vector3.new(2, 2, 2), config.Color)
-	handle.Shape = Enum.PartType.Ball
-	addPart(tool, handle, {
-		Name = "Stripes",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(2.05, 2.05, 2.05),
-		Color = Color3.fromRGB(30, 100, 40),
-		Transparency = 0.5,
-	}, CFrame.new())
-	tool.Grip = CFrame.new(0, 0, -0.6)
-end
-
-builders["Baguette Bat"] = function(tool: Tool, config)
-	-- A long loaf of bread
-	local handle = makeHandle(tool, Vector3.new(0.7, 0.7, 5), config.Color, Enum.Material.Sand)
-	for i = -1, 1 do
-		addPart(tool, handle, {
-			Name = "Cut",
-			Size = Vector3.new(0.75, 0.1, 0.4),
-			Color = Color3.fromRGB(240, 210, 150),
-		}, CFrame.new(0, 0.34, i * 1.3) * CFrame.Angles(0, math.rad(30), 0))
+-- Builds a Tool for a weapon at a rarity (1 = Common)
+function WeaponFactory.build(weaponName: string, rarity: number): Tool?
+	local stats = WeaponConfig.getStats(weaponName, rarity)
+	if not stats then
+		return nil
 	end
-	tool.Grip = CFrame.new(0, 0, 1.8)
-end
+	local look = stats.Look or { Shape = "Block", Size = Vector3.new(0.8, 0.8, 2), Color = Color3.new(1, 1, 1) }
 
--- Fallback look for any new weapon you add to WeaponConfig
-local function defaultBuilder(tool: Tool, config)
-	makeHandle(tool, Vector3.new(0.8, 0.8, 2), config.Color)
-end
-
-function WeaponFactory.build(name: string, config): Tool
 	local tool = Instance.new("Tool")
-	tool.Name = name
-	tool.ToolTip = config.Description or name
+	tool.Name = weaponName
+	tool.ToolTip = stats.RarityName .. " " .. stats.Class
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	local builder = builders[name] or defaultBuilder
-	builder(tool, config)
+	tool:SetAttribute("Rarity", rarity)
+	tool:SetAttribute("Slot", stats.Slot)
+	if stats.MagSize then
+		tool:SetAttribute("Ammo", stats.MagSize)
+		tool:SetAttribute("MagSize", stats.MagSize)
+	end
 
-	local handle = tool:FindFirstChild("Handle")
-	if handle and config.Sound then
+	local handle = newPart("Handle", look, look.Size, look.Color)
+	handle.CFrame = CFrame.new()
+	handle.Parent = tool
+
+	-- A stripe in the accent color so each food is easy to recognize
+	if look.Accent then
+		local stripeSize = look.Size * Vector3.new(1.05, 0.35, 1.05)
+		if look.Shape == "Cylinder" then
+			stripeSize = look.Size * Vector3.new(0.3, 1.05, 1.05)
+		elseif look.Shape == "Ball" then
+			stripeSize = look.Size * 1.03
+		end
+		local stripe = newPart("Stripe", look, stripeSize, look.Accent)
+		if look.Shape == "Ball" then
+			stripe.Transparency = 0.6
+		end
+		stripe.CFrame = handle.CFrame * CFrame.new(0, if look.Shape == "Block" then look.Size.Y * 0.25 else 0, 0)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = stripe
+		weld.Parent = stripe
+		stripe.Parent = tool
+	end
+
+	-- Rarity glow for Epic and up
+	if rarity >= 4 then
+		local sparkle = Instance.new("PointLight")
+		sparkle.Color = stats.RarityColor
+		sparkle.Range = 4
+		sparkle.Brightness = 2
+		sparkle.Parent = handle
+	end
+
+	-- Hold it by the back end
+	local length = if look.Shape == "Cylinder" then look.Size.X else look.Size.Z
+	tool.Grip = CFrame.new(0, 0, length * 0.3)
+	if look.Shape == "Cylinder" then
+		-- Cylinders are long along X; turn them to point forward
+		tool.Grip = CFrame.Angles(0, math.rad(90), 0) * CFrame.new(length * 0.3, 0, 0)
+	end
+
+	if stats.Sound then
 		local sound = Instance.new("Sound")
 		sound.Name = "FireSound"
-		sound.SoundId = config.Sound
-		sound.Volume = 0.6
+		sound.SoundId = stats.Sound
+		sound.Volume = 0.5
 		sound.Parent = handle
 	end
 	return tool

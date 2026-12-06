@@ -7,8 +7,8 @@ the first to 15.
 
 ## What's in the game
 
-**The lobby:** everyone waits here between matches. Stand on a glowing pad to
-vote for the next map. The boxes along the sides are for practicing your
+**The lobby:** everyone waits here between matches. A menu pops up to vote
+for the next map and mode. The boxes along the sides are for practicing your
 movement.
 
 **The maps** (picked by vote, or at random if nobody votes):
@@ -27,32 +27,49 @@ Soda cups on some tables give you health back.
 | C or Ctrl | Slide while running (jump to cancel it) |
 | Space in the air | Double jump |
 
-**The weapons** (you get all four when a match starts):
+**Other keys:** 1-4 pick a weapon, click to fire, R reloads, right-click zooms
+(snipers), B opens the store, V hides or shows the vote menu.
 
-| Key | Weapon | What it does |
-| --- | --- | --- |
-| 1 | Ketchup Blaster | Hold the mouse to spray fast, weak shots |
-| 2 | Corn Cob Sniper | Slow, big damage, accurate. Right-click to zoom |
-| 3 | Melon Lobber | Throws a watermelon that drops and splatters an area |
-| 4 | Baguette Bat | Close-range bonk that knocks people back |
+**Weapons and the store:** you carry four weapons: a Primary, a Secondary,
+a Melee and a Throwable. Earn coins from kills (10), finishing a match (15)
+and winning (50), then press **B** to buy new food weapons, equip them, and
+upgrade their rarity (Common, Uncommon, Rare, Epic, Legendary, Mythic). Each
+upgrade adds damage and ammo. Every weapon is made by a food court
+"faction" that gives it a small bonus.
 
-Headshots do 1.5x damage with the Ketchup Blaster and Corn Cob Sniper.
+First batch of weapons:
 
-**Matches:** 20 seconds in the lobby to vote, then a 2.5 minute free-for-all.
-First to 15 kills wins early. The scoreboard is the player list in the top
-right (press Tab), which shows Kills and Deaths. You respawn 2 seconds after
-being knocked out, at the spawn point farthest from other players, with
-2 seconds of spawn shield.
+| Slot | Weapons |
+| --- | --- |
+| Primary | Cheeseburger (assault rifle), Ketchup Bottle and Boba Tea (SMGs), Bucket of Chicken (LMG), Footlong Hot Dog (sniper), Popcorn Bucket (shotgun), Oversized Burrito (rocket launcher) |
+| Secondary | Mustard Bottle (pistol), Hot Sauce Bottle (burning pistol), Juice Box (burst pistol) |
+| Melee | Baguette (bat), Pizza Cutter (knife) |
+| Throwable | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
+
+Status effects: **Burn** (damage over time), **Slow** (frozen), **Root**
+(stuck in gum), **Slip** (fall over).
+
+**Bots:** if there aren't 6 fighters, bots with chef hats join the match.
+Each one gets a random loadout and a random skill level (aim, reaction time,
+movement).
+
+**Matches:** between matches you wait in the lobby, where a menu pops up to
+vote for the map and game mode. Matches are 2.5 minutes of free-for-all, and
+the first to 15 kills wins early. The scoreboard on the right shows everyone's
+kills, bots included.
+
+**Saving:** coins and weapons save between visits once the game is published
+and **Game Settings > Security > Enable Studio Access to API Services** is on.
+Without that, everything still works but resets when you stop.
 
 ## Changing the game
 
 All the numbers are in plain files you can edit:
 
-- `src/shared/GameConfig.luau`: match length, kills to win, health, respawn time, and movement speeds (dash, slide, double jump).
-- `src/shared/WeaponConfig.luau`: damage, fire rate, range, splash size, colors for each weapon. Copy a block to add a new weapon.
-- `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote. To add a map, copy a map file, change it, and add it to that list.
-- `src/server/Lobby.luau`: the lobby.
-- `src/server/WeaponFactory.luau`: what each weapon looks like.
+- `src/shared/GameConfig.luau`: match length, kills to win, health, coin rewards, bot count and skill, movement speeds.
+- `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
+- `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
+- `src/server/Graphics.luau`: lighting, haze, glow and colors.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 
@@ -114,7 +131,7 @@ and install the one by **Rojo**.)
 2. Open **Roblox Studio** and make a new **Baseplate** place (or open the one you saved before).
 3. Click the **Plugins** tab, click **Rojo**, then click **Connect**. The scripts appear in
    ServerScriptService, ReplicatedStorage and StarterPlayerScripts.
-4. Press **Play** (or F5). You start in the lobby. After the vote, the map builds itself and you spawn holding food.
+4. Press **Play** (or F5). You start in the lobby with the vote menu open. After the vote, the map builds itself and you spawn holding food. Bots join if you're alone.
 5. To test with more than one player: open the **Test** tab, set **Clients and Servers**
    to 2 players, and click **Start**. Two game windows open so you can fight yourself.
 6. Press **Stop** when you're done. Use **File > Save to Roblox** to keep the place.

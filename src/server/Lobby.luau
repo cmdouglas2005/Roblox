@@ -1,5 +1,5 @@
 -- Lobby: where everyone waits between matches. It sits away from the
--- arena. Stand on a glowing pad to vote for the next map, and practice
+-- arena. The vote menu pops up while you're here, and you can practice
 -- your movement on the boxes at the sides.
 
 local MapKit = require(script.Parent.Maps.MapKit)
@@ -12,14 +12,7 @@ local HALF_X = 45
 local HALF_Z = 30
 local HEIGHT = 18
 
-export type VotePad = {
-	MapName: string,
-	Pad: BasePart,
-	Label: TextLabel,
-}
-
--- mapNames: the maps players can vote for
-function Lobby.build(mapNames: { string }): { VotePad }
+function Lobby.build()
 	local old = workspace:FindFirstChild("Lobby")
 	if old then
 		old:Destroy()
@@ -72,7 +65,7 @@ function Lobby.build(mapNames: { string }): { VotePad }
 		Position = Vector3.new(0, MapKit.FLOOR_Y + 7, -HALF_Z + 0.3),
 		Color = Color3.fromRGB(40, 40, 40),
 	})
-	MapKit.sign(help, Enum.NormalId.Back, "Stand on a pad to vote for the next map", Color3.fromRGB(255, 230, 120))
+	MapKit.sign(help, Enum.NormalId.Back, "Vote in the menu  -  Press B for the Store", Color3.fromRGB(255, 230, 120))
 
 	-- Practice boxes: each one is taller, so you need a double jump or dash
 	for side = -1, 1, 2 do
@@ -100,44 +93,8 @@ function Lobby.build(mapNames: { string }): { VotePad }
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = model
 
-	-- Vote pads, spread along the middle of the room
-	local pads: { VotePad } = {}
-	local padColors = { Color3.fromRGB(240, 170, 40), Color3.fromRGB(220, 70, 60), Color3.fromRGB(80, 170, 230), Color3.fromRGB(110, 200, 90) }
-	local spacing = 18
-	for i, mapName in mapNames do
-		local x = (i - (#mapNames + 1) / 2) * spacing
-		local pad = MapKit.part(model, {
-			Name = "VotePad",
-			Size = Vector3.new(12, 0.4, 12),
-			Position = Vector3.new(x, MapKit.FLOOR_Y + 0.2, -8),
-			Color = padColors[(i - 1) % #padColors + 1],
-			Material = Enum.Material.Neon,
-			CanCollide = false,
-		})
-		pad:SetAttribute("MapName", mapName)
-
-		local billboard = Instance.new("BillboardGui")
-		billboard.Size = UDim2.fromOffset(220, 70)
-		billboard.StudsOffset = Vector3.new(0, 6, 0)
-		billboard.AlwaysOnTop = true
-		billboard.MaxDistance = 120
-		billboard.Parent = pad
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.TextColor3 = Color3.new(1, 1, 1)
-		label.TextStrokeTransparency = 0.2
-		label.Text = mapName .. "\n0 votes"
-		label.Parent = billboard
-
-		table.insert(pads, { MapName = mapName, Pad = pad, Label = label })
-	end
-
 	model.WorldPivot = CFrame.new() -- so moving the pivot moves everything by exactly Lobby.Origin
 	model:PivotTo(CFrame.new(Lobby.Origin))
-	return pads
 end
 
 return Lobby

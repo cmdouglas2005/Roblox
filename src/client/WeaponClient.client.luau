@@ -10,6 +10,7 @@ local WeaponConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local fireWeapon = remotes:WaitForChild("FireWeapon") :: RemoteEvent
 local knockback = remotes:WaitForChild("Knockback") :: RemoteEvent
+local reloadRemote = remotes:WaitForChild("Reload") :: RemoteEvent
 
 local player = Players.LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -41,9 +42,18 @@ local function getAimPoint(range: number): Vector3
 	return ray.Origin + ray.Direction * range
 end
 
+local function statsOf(tool: Tool)
+	return WeaponConfig.getStats(tool.Name, tool:GetAttribute("Rarity") or 1)
+end
+
 local function tryFire(tool: Tool)
-	local config = WeaponConfig.Weapons[tool.Name]
-	if not config then
+	local config = statsOf(tool)
+	if not config or tool:GetAttribute("Reloading") then
+		return
+	end
+	local ammo = tool:GetAttribute("Ammo")
+	if ammo ~= nil and ammo <= 0 then
+		reloadRemote:FireServer() -- empty: reload automatically
 		return
 	end
 	local now = os.clock()
@@ -59,7 +69,7 @@ local function setZoom(on: boolean)
 end
 
 local function onToolEquipped(tool: Tool)
-	local config = WeaponConfig.Weapons[tool.Name]
+	local config = statsOf(tool)
 	if not config then
 		return
 	end
@@ -116,10 +126,17 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 and equippedTool then
-		local config = WeaponConfig.Weapons[equippedTool.Name]
+		local config = statsOf(equippedTool)
 		if config and config.Zoom then
 			setZoom(true)
 		end
+	end
+end)
+
+-- R reloads
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.R then
+		reloadRemote:FireServer()
 	end
 end)
 
@@ -129,7 +146,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- The server asks us to push our own character (from splashes and bonks)
+-- The server asks us to push our own character (from explosions, bonks and slips)
 knockback.OnClientEvent:Connect(function(velocity: Vector3)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?

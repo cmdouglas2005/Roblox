@@ -1,80 +1,307 @@
--- WeaponConfig: every food weapon in the game.
+-- WeaponConfig: every food weapon in the game, plus the rules for
+-- rarities, factions (restaurant "manufacturers") and status effects.
 --
--- Kinds of weapon:
---   "hitscan"    hits instantly where you aim (like a normal gun)
---   "projectile" throws something that flies, drops, and splashes in an area
---   "melee"      a close-range swing
+-- Each weapon has:
+--   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or "Throwable"
+--   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store)
+--   Faction   which restaurant makes it (gives a small bonus, see Factions below)
+--   Kind      how it works:
+--               "hitscan"    hits instantly where you aim (guns)
+--               "projectile" flies through the air and explodes (rockets, grenades)
+--               "melee"      a close-range swing
+--               "trap"       placed on the floor, goes off when an enemy walks near
+--   Price     cost in the store (0 = everyone owns it from the start)
+--   Effect    (optional) a status effect it puts on whoever it hits, see Effects below
 --
--- To add a weapon: copy one of the blocks below, give it a new name,
--- change the numbers and colors, and add its name to the Order list.
+-- To add a weapon: copy a block with the same Kind, give it a new name,
+-- and change the numbers. It shows up in the store automatically.
 
 local WeaponConfig = {}
 
--- The order weapons appear in your hotbar (keys 1, 2, 3, 4).
-WeaponConfig.Order = {
-	"Ketchup Blaster",
-	"Corn Cob Sniper",
-	"Melon Lobber",
-	"Baguette Bat",
+-- Rarities. Buying a weapon gives you Common. Upgrading moves it up a step.
+-- Damage and MagSize multiply the weapon's numbers.
+WeaponConfig.Rarities = {
+	{ Name = "Common", Color = Color3.fromRGB(200, 200, 200), Price = 0, Damage = 1.0, MagSize = 1.0 },
+	{ Name = "Uncommon", Color = Color3.fromRGB(90, 200, 90), Price = 100, Damage = 1.06, MagSize = 1.0 },
+	{ Name = "Rare", Color = Color3.fromRGB(70, 150, 255), Price = 200, Damage = 1.12, MagSize = 1.1 },
+	{ Name = "Epic", Color = Color3.fromRGB(180, 90, 255), Price = 350, Damage = 1.18, MagSize = 1.1 },
+	{ Name = "Legendary", Color = Color3.fromRGB(255, 160, 30), Price = 550, Damage = 1.25, MagSize = 1.2 },
+	{ Name = "Mythic", Color = Color3.fromRGB(255, 215, 60), Price = 800, Damage = 1.33, MagSize = 1.25 },
+}
+
+-- Factions: each restaurant's weapons get a small bonus.
+-- Bonus numbers multiply the weapon's stats (Cooldown 0.92 = 8% faster).
+WeaponConfig.Factions = {
+	["Pizzeria"] = { Specialty = "Fast handling", Color = Color3.fromRGB(220, 60, 50), Bonus = { Cooldown = 0.95 } },
+	["Burger Joint"] = { Specialty = "Reliable, balanced weapons", Color = Color3.fromRGB(150, 90, 50), Bonus = { Spread = 0.85 } },
+	["Mexican Grill"] = { Specialty = "Explosive and fire damage", Color = Color3.fromRGB(240, 140, 30), Bonus = { Radius = 1.15 } },
+	["Chinese Takeout"] = { Specialty = "Burst fire and big magazines", Color = Color3.fromRGB(200, 40, 40), Bonus = { MagSize = 1.2 } },
+	["Sushi Bar"] = { Specialty = "Precision and critical hits", Color = Color3.fromRGB(40, 140, 200), Bonus = { HeadshotMultiplier = 1.2 } },
+	["Pretzel Stand"] = { Specialty = "Heavy damage", Color = Color3.fromRGB(180, 110, 60), Bonus = { Damage = 1.08 } },
+	["Boba Shop"] = { Specialty = "Extreme fire rates", Color = Color3.fromRGB(150, 80, 200), Bonus = { Cooldown = 0.92 } },
+	["Ice Cream Parlor"] = { Specialty = "Freezing and slowing", Color = Color3.fromRGB(150, 220, 255), Bonus = { EffectDuration = 1.25 } },
+	["Fried Chicken Stand"] = { Specialty = "Close-range power", Color = Color3.fromRGB(230, 170, 60), Bonus = { Damage = 1.1, Range = 0.85 } },
+	["Bakery"] = { Specialty = "High-powered single shots", Color = Color3.fromRGB(214, 160, 90), Bonus = { Damage = 1.08, Cooldown = 1.05 } },
+	["Candy Shop"] = { Specialty = "Traps and tricks", Color = Color3.fromRGB(240, 120, 180), Bonus = { EffectDuration = 1.15 } },
+}
+
+-- Status effects (used by a weapon's Effect):
+--   { Type = "Burn",  Damage = 4, Ticks = 4, Interval = 0.5 }  spicy damage over time
+--   { Type = "Slow",  Amount = 0.5, Duration = 3 }              frozen: move at 50% speed
+--   { Type = "Root",  Duration = 2 }                            sticky: can't move
+--   { Type = "Slip",  Duration = 1.2 }                          greasy: fall over and slide
+WeaponConfig.EffectColors = {
+	Burn = Color3.fromRGB(255, 110, 30),
+	Slow = Color3.fromRGB(120, 200, 255),
+	Root = Color3.fromRGB(255, 120, 200),
+	Slip = Color3.fromRGB(255, 230, 80),
+}
+
+-- The order of the loadout slots in your hotbar (keys 1, 2, 3, 4)
+WeaponConfig.Slots = { "Primary", "Secondary", "Melee", "Throwable" }
+
+-- What everyone has equipped until they choose something else
+WeaponConfig.DefaultLoadout = {
+	Primary = "Cheeseburger",
+	Secondary = "Mustard Bottle",
+	Melee = "Baguette",
+	Throwable = "Meatball",
 }
 
 WeaponConfig.Weapons = {
-	["Ketchup Blaster"] = {
-		Kind = "hitscan",
-		Description = "Hold to spray fast ketchup shots.",
-		Damage = 9,
-		HeadshotMultiplier = 1.5,
-		Cooldown = 0.11, -- seconds between shots
-		Automatic = true, -- keep firing while the mouse is held
-		Range = 250,
-		Spread = 0.035, -- how wobbly the aim is (0 = perfect)
-		Color = Color3.fromRGB(200, 20, 20),
+	---------------------------------------------------------------- Primary
+	["Cheeseburger"] = {
+		Slot = "Primary", Class = "Assault Rifle", Faction = "Burger Joint", Kind = "hitscan",
+		Price = 0,
+		Description = "Fires pickle slices. Solid all-rounder.",
+		Damage = 14, HeadshotMultiplier = 1.5, Cooldown = 0.1, Automatic = true,
+		Range = 300, Spread = 0.022, MagSize = 30, ReloadTime = 1.8,
+		Look = { Shape = "Block", Size = Vector3.new(1.4, 1.1, 2.2), Color = Color3.fromRGB(190, 120, 50), Accent = Color3.fromRGB(255, 200, 40) },
+		ProjectileColor = Color3.fromRGB(110, 170, 60),
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
-
-	["Corn Cob Sniper"] = {
-		Kind = "hitscan",
-		Description = "Slow, powerful, accurate. Right-click to zoom.",
-		Damage = 70,
-		HeadshotMultiplier = 1.5,
-		Cooldown = 1.4,
-		Automatic = false,
-		Range = 600,
-		Spread = 0,
-		Zoom = true,
-		Color = Color3.fromRGB(255, 210, 40),
+	["Ketchup Bottle"] = {
+		Slot = "Primary", Class = "SMG", Faction = "Burger Joint", Kind = "hitscan",
+		Price = 150,
+		Description = "Rapid condiment bursts.",
+		Damage = 9, HeadshotMultiplier = 1.4, Cooldown = 0.075, Automatic = true,
+		Range = 200, Spread = 0.04, MagSize = 35, ReloadTime = 1.6,
+		Look = { Shape = "Block", Size = Vector3.new(0.9, 0.9, 2.2), Color = Color3.fromRGB(200, 20, 20), Accent = Color3.fromRGB(250, 250, 250) },
+		ProjectileColor = Color3.fromRGB(200, 20, 20),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Boba Tea"] = {
+		Slot = "Primary", Class = "SMG", Faction = "Boba Shop", Kind = "hitscan",
+		Price = 250,
+		Description = "Rapidly fires tapioca pearls.",
+		Damage = 8, HeadshotMultiplier = 1.4, Cooldown = 0.065, Automatic = true,
+		Range = 180, Spread = 0.045, MagSize = 40, ReloadTime = 1.7,
+		Look = { Shape = "Cylinder", Size = Vector3.new(2.2, 1.1, 1.1), Color = Color3.fromRGB(220, 190, 150), Accent = Color3.fromRGB(40, 30, 30) },
+		ProjectileColor = Color3.fromRGB(40, 30, 30),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Bucket of Chicken"] = {
+		Slot = "Primary", Class = "LMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 400,
+		Description = "A sustained barrage of chicken pieces. Huge magazine, slow reload.",
+		Damage = 12, HeadshotMultiplier = 1.3, Cooldown = 0.09, Automatic = true,
+		Range = 260, Spread = 0.05, MagSize = 80, ReloadTime = 4,
+		Look = { Shape = "Cylinder", Size = Vector3.new(2, 1.8, 1.8), Color = Color3.fromRGB(220, 40, 40), Accent = Color3.fromRGB(250, 250, 250) },
+		ProjectileColor = Color3.fromRGB(210, 140, 50),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Footlong Hot Dog"] = {
+		Slot = "Primary", Class = "Sniper Rifle", Faction = "Bakery", Kind = "hitscan",
+		Price = 450,
+		Description = "High-powered precision shot. Right-click to zoom.",
+		Damage = 85, HeadshotMultiplier = 2, Cooldown = 1.3, Automatic = false,
+		Range = 700, Spread = 0, Zoom = true, MagSize = 5, ReloadTime = 2.4,
+		Look = { Shape = "Block", Size = Vector3.new(0.8, 0.8, 4.5), Color = Color3.fromRGB(230, 180, 110), Accent = Color3.fromRGB(180, 70, 50) },
+		ProjectileColor = Color3.fromRGB(255, 220, 60),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Popcorn Bucket"] = {
+		Slot = "Primary", Class = "Shotgun", Faction = "Candy Shop", Kind = "hitscan",
+		Price = 300,
+		Description = "A wide spread of popcorn. Deadly up close.",
+		Damage = 10, Pellets = 8, HeadshotMultiplier = 1.2, Cooldown = 0.85, Automatic = false,
+		Range = 90, Spread = 0.11, MagSize = 6, ReloadTime = 2.2,
+		Look = { Shape = "Block", Size = Vector3.new(1.6, 1.8, 1.6), Color = Color3.fromRGB(230, 40, 40), Accent = Color3.fromRGB(255, 250, 220) },
+		ProjectileColor = Color3.fromRGB(255, 250, 220),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Oversized Burrito"] = {
+		Slot = "Primary", Class = "Rocket Launcher", Faction = "Mexican Grill", Kind = "projectile",
+		Price = 600,
+		Description = "Launches explosive burritos that leave you burning.",
+		Damage = 85, Radius = 12, SelfDamageMultiplier = 0.4, Cooldown = 1, Automatic = false,
+		Range = 300, Speed = 90, GravityScale = 0.1, Lifetime = 4, MagSize = 1, ReloadTime = 2.2,
+		Effect = { Type = "Burn", Damage = 4, Ticks = 4, Interval = 0.5 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(3, 1.4, 1.4), Color = Color3.fromRGB(235, 210, 160), Accent = Color3.fromRGB(150, 90, 50) },
+		ProjectileColor = Color3.fromRGB(235, 210, 160), ProjectileSize = 1.6,
 		Sound = "rbxasset://sounds/Rocket shot.wav",
 	},
 
-	["Melon Lobber"] = {
-		Kind = "projectile",
-		Description = "Lob a watermelon that splatters everyone nearby.",
-		Damage = 75, -- damage right in the middle of the splash
-		Radius = 12, -- size of the splash
-		SelfDamageMultiplier = 0.4, -- you take less from your own melon
-		Cooldown = 1.3,
-		Automatic = false,
-		Range = 300,
-		Speed = 110, -- how fast it is thrown
-		GravityScale = 0.6, -- how fast it drops (1 = normal gravity)
-		Lifetime = 4, -- seconds before it pops by itself
-		Color = Color3.fromRGB(60, 160, 60),
-		SplashColor = Color3.fromRGB(240, 60, 80),
-		Sound = "rbxasset://sounds/swordlunge.wav",
-		SplashSound = "rbxasset://sounds/collide.wav",
+	---------------------------------------------------------------- Secondary
+	["Mustard Bottle"] = {
+		Slot = "Secondary", Class = "Pistol", Faction = "Burger Joint", Kind = "hitscan",
+		Price = 0,
+		Description = "Semi-automatic and dependable.",
+		Damage = 22, HeadshotMultiplier = 1.5, Cooldown = 0.2, Automatic = false,
+		Range = 220, Spread = 0.012, MagSize = 12, ReloadTime = 1.3,
+		Look = { Shape = "Block", Size = Vector3.new(0.7, 0.7, 1.6), Color = Color3.fromRGB(250, 210, 30), Accent = Color3.fromRGB(250, 250, 250) },
+		ProjectileColor = Color3.fromRGB(250, 210, 30),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Hot Sauce Bottle"] = {
+		Slot = "Secondary", Class = "Pistol", Faction = "Mexican Grill", Kind = "hitscan",
+		Price = 200,
+		Description = "Every hit sets them burning.",
+		Damage = 14, HeadshotMultiplier = 1.4, Cooldown = 0.22, Automatic = false,
+		Range = 200, Spread = 0.015, MagSize = 10, ReloadTime = 1.4,
+		Effect = { Type = "Burn", Damage = 3, Ticks = 4, Interval = 0.5 },
+		Look = { Shape = "Block", Size = Vector3.new(0.6, 0.6, 1.5), Color = Color3.fromRGB(230, 60, 20), Accent = Color3.fromRGB(40, 140, 60) },
+		ProjectileColor = Color3.fromRGB(255, 90, 20),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Juice Box"] = {
+		Slot = "Secondary", Class = "Burst Pistol", Faction = "Boba Shop", Kind = "hitscan",
+		Price = 250,
+		Description = "Three-round bursts.",
+		Damage = 13, HeadshotMultiplier = 1.4, Cooldown = 0.45, Automatic = false,
+		Burst = 3, BurstDelay = 0.06,
+		Range = 200, Spread = 0.02, MagSize = 18, ReloadTime = 1.5,
+		Look = { Shape = "Block", Size = Vector3.new(1, 1.3, 0.7), Color = Color3.fromRGB(250, 150, 40), Accent = Color3.fromRGB(255, 255, 255) },
+		ProjectileColor = Color3.fromRGB(250, 150, 40),
+		Sound = "rbxasset://sounds/paintball.wav",
 	},
 
-	["Baguette Bat"] = {
-		Kind = "melee",
+	---------------------------------------------------------------- Melee
+	["Baguette"] = {
+		Slot = "Melee", Class = "Bat", Faction = "Bakery", Kind = "melee",
+		Price = 0,
 		Description = "Bonk people up close and knock them back.",
-		Damage = 45,
-		Cooldown = 0.6,
-		Automatic = false,
-		Range = 9, -- how far the swing reaches
-		Knockback = 70, -- how hard it pushes people away
-		Color = Color3.fromRGB(214, 160, 90),
+		Damage = 45, Cooldown = 0.6, Automatic = false, Range = 9, Knockback = 70,
+		Look = { Shape = "Block", Size = Vector3.new(0.7, 0.7, 5), Color = Color3.fromRGB(214, 160, 90), Accent = Color3.fromRGB(240, 210, 150) },
 		Sound = "rbxasset://sounds/swordslash.wav",
 	},
+	["Pizza Cutter"] = {
+		Slot = "Melee", Class = "Knife", Faction = "Pizzeria", Kind = "melee",
+		Price = 200,
+		Description = "Quick slices. Faster than the Baguette but shorter.",
+		Damage = 34, Cooldown = 0.35, Automatic = false, Range = 7, Knockback = 20,
+		Look = { Shape = "Cylinder", Size = Vector3.new(0.3, 2, 2), Color = Color3.fromRGB(200, 205, 210), Accent = Color3.fromRGB(220, 60, 50) },
+		Sound = "rbxasset://sounds/swordslash.wav",
+	},
+
+	---------------------------------------------------------------- Throwable
+	["Meatball"] = {
+		Slot = "Throwable", Class = "Grenade", Faction = "Pizzeria", Kind = "projectile",
+		Price = 0,
+		Description = "A standard explosive grenade. 2 per life.",
+		Damage = 90, Radius = 12, SelfDamageMultiplier = 0.5, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3, MagSize = 2,
+		Look = { Shape = "Ball", Size = Vector3.new(1.2, 1.2, 1.2), Color = Color3.fromRGB(120, 60, 40), Accent = Color3.fromRGB(200, 40, 30) },
+		ProjectileColor = Color3.fromRGB(120, 60, 40), ProjectileSize = 1.2,
+		Sound = "rbxasset://sounds/swordlunge.wav",
+	},
+	["Slushie"] = {
+		Slot = "Throwable", Class = "Freeze Grenade", Faction = "Ice Cream Parlor", Kind = "projectile",
+		Price = 250,
+		Description = "Freezes everyone in the splash so they move slowly. 2 per life.",
+		Damage = 20, Radius = 14, SelfDamageMultiplier = 0, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3, MagSize = 2,
+		Effect = { Type = "Slow", Amount = 0.4, Duration = 3 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(1.6, 1, 1), Color = Color3.fromRGB(60, 150, 255), Accent = Color3.fromRGB(255, 80, 120) },
+		ProjectileColor = Color3.fromRGB(120, 200, 255), ProjectileSize = 1.2,
+		Sound = "rbxasset://sounds/swordlunge.wav",
+	},
+	["Watermelon"] = {
+		Slot = "Throwable", Class = "Heavy Grenade", Faction = "Pretzel Stand", Kind = "projectile",
+		Price = 350,
+		Description = "Heavy and short-range, but a huge splash. 1 per life.",
+		Damage = 110, Radius = 16, SelfDamageMultiplier = 0.5, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 55, GravityScale = 1.3, Lifetime = 3, MagSize = 1,
+		Look = { Shape = "Ball", Size = Vector3.new(2, 2, 2), Color = Color3.fromRGB(60, 160, 60), Accent = Color3.fromRGB(30, 100, 40) },
+		ProjectileColor = Color3.fromRGB(60, 160, 60), ProjectileSize = 2, SplashColor = Color3.fromRGB(240, 60, 80),
+		Sound = "rbxasset://sounds/swordlunge.wav",
+	},
+	["Banana Peel"] = {
+		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
+		Price = 200,
+		Description = "Drop it on the floor. Enemies who step on it slip and fall. 2 per life.",
+		Damage = 15, Cooldown = 0.5, Automatic = false, MagSize = 2, TriggerRadius = 3.5, TrapLifetime = 60,
+		Effect = { Type = "Slip", Duration = 1.5 },
+		Look = { Shape = "Block", Size = Vector3.new(1.4, 0.3, 1.8), Color = Color3.fromRGB(255, 225, 60), Accent = Color3.fromRGB(120, 90, 30) },
+		Sound = "rbxasset://sounds/swordlunge.wav",
+	},
+	["Bubble Gum"] = {
+		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
+		Price = 250,
+		Description = "A sticky patch. Enemies who walk in get stuck. 2 per life.",
+		Damage = 10, Cooldown = 0.5, Automatic = false, MagSize = 2, TriggerRadius = 4, TrapLifetime = 60,
+		Effect = { Type = "Root", Duration = 2.5 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(0.3, 3, 3), Color = Color3.fromRGB(255, 130, 200), Accent = Color3.fromRGB(255, 180, 230) },
+		Sound = "rbxasset://sounds/swordlunge.wav",
+	},
 }
+
+-- Final numbers for a weapon at a rarity (1 = Common), with the faction
+-- bonus included. Everything that uses weapon numbers goes through this.
+function WeaponConfig.getStats(weaponName: string, rarity: number?)
+	local base = WeaponConfig.Weapons[weaponName]
+	if not base then
+		return nil
+	end
+	local stats = table.clone(base)
+	stats.Name = weaponName
+
+	local faction = WeaponConfig.Factions[base.Faction or ""]
+	local bonus = if faction then faction.Bonus else {}
+	for key, multiplier in bonus do
+		if key == "EffectDuration" then
+			if stats.Effect and stats.Effect.Duration then
+				stats.Effect = table.clone(stats.Effect)
+				stats.Effect.Duration *= multiplier
+			end
+		elseif type(stats[key]) == "number" then
+			stats[key] *= multiplier
+		end
+	end
+
+	local tier = WeaponConfig.Rarities[math.clamp(rarity or 1, 1, #WeaponConfig.Rarities)]
+	stats.Damage = (stats.Damage or 0) * tier.Damage
+	if stats.MagSize and stats.Slot ~= "Throwable" then
+		stats.MagSize = math.floor(stats.MagSize * tier.MagSize + 0.5)
+	elseif stats.MagSize then
+		stats.MagSize = math.floor(stats.MagSize + 0.5)
+	end
+	stats.RarityName = tier.Name
+	stats.RarityColor = tier.Color
+	return stats
+end
+
+-- Weapon names in store order: by slot, then price
+function WeaponConfig.sortedNames(): { string }
+	local slotOrder = {}
+	for i, slot in WeaponConfig.Slots do
+		slotOrder[slot] = i
+	end
+	local names = {}
+	for name in WeaponConfig.Weapons do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b)
+		local wa, wb = WeaponConfig.Weapons[a], WeaponConfig.Weapons[b]
+		if wa.Slot ~= wb.Slot then
+			return (slotOrder[wa.Slot] or 99) < (slotOrder[wb.Slot] or 99)
+		end
+		if wa.Price ~= wb.Price then
+			return wa.Price < wb.Price
+		end
+		return a < b
+	end)
+	return names
+end
 
 return WeaponConfig

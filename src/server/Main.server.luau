@@ -1,37 +1,37 @@
--- Main: the server starts here. It makes the weapons, builds the lobby,
--- and starts the match loop (which builds each map when it's picked).
+-- Main: the server starts here. It sets up the graphics, player data,
+-- combat, bots and the match loop (which builds each map when it's picked).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerStorage = game:GetService("ServerStorage")
 
-local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
-local WeaponFactory = require(script.Parent.WeaponFactory)
+local Graphics = require(script.Parent.Graphics)
+local DataService = require(script.Parent.DataService)
 local CombatService = require(script.Parent.CombatService)
+local BotService = require(script.Parent.BotService)
 local RoundService = require(script.Parent.RoundService)
 
 -- RemoteEvents let the server and players' computers talk to each other
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
-for _, name in { "FireWeapon", "HitConfirm", "KillFeed", "Knockback" } do
+for _, name in { "FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote" } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
 	remote.Parent = remotes
 end
+-- The store asks the server and waits for an answer, so it's a RemoteFunction
+local storeAction = Instance.new("RemoteFunction")
+storeAction.Name = "StoreAction"
+storeAction.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
--- Build each weapon once. Players get copies when they spawn in a match
--- (not in the lobby).
-local templates = Instance.new("Folder")
-templates.Name = "WeaponTemplates"
-for _, name in WeaponConfig.Order do
-	local config = WeaponConfig.Weapons[name]
-	if config then
-		WeaponFactory.build(name, config).Parent = templates
-	else
-		warn("WeaponConfig.Order lists a weapon that doesn't exist: " .. name)
+storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: any)
+	if typeof(action) ~= "string" or typeof(weaponName) ~= "string" then
+		return false, "Bad request."
 	end
+	return DataService.storeAction(player, action, weaponName)
 end
-templates.Parent = ServerStorage
 
+Graphics.setup()
+DataService.init()
 CombatService.init(remotes)
-RoundService.init(remotes, templates)
+BotService.init(RoundService)
+RoundService.init(remotes, BotService)
