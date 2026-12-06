@@ -58,15 +58,13 @@ local function makeSoda(parent: Instance, position: Vector3)
 	end)
 end
 
--- Put a soda on every few tables
-function Pickups.setup(mapFolder: Folder, tableTops: { BasePart })
+-- Put a soda at each position (each position is the surface it sits on)
+function Pickups.setup(parent: Instance, positions: { Vector3 })
 	local folder = Instance.new("Folder")
 	folder.Name = "Pickups"
-	folder.Parent = mapFolder
-	for i, top in tableTops do
-		if i % 3 == 1 then
-			makeSoda(folder, top.Position)
-		end
+	folder.Parent = parent
+	for _, position in positions do
+		makeSoda(folder, position)
 	end
 end
 

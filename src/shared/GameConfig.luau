@@ -1,17 +1,33 @@
 -- GameConfig: the main game rules. Change the numbers here to tune the game.
 
 local GameConfig = {
-	RoundLength = 180, -- seconds in one round (3 minutes)
-	IntermissionLength = 12, -- seconds between rounds
-	RoundOverLength = 8, -- seconds the winner banner shows
-	KillsToWin = 15, -- first player to this many kills wins the round early
+	RoundLength = 150, -- seconds in one match (2.5 minutes)
+	IntermissionLength = 20, -- seconds in the lobby to vote for the next map
+	RoundOverLength = 6, -- seconds the winner banner shows before going back to the lobby
+	KillsToWin = 15, -- first player to this many kills wins the match early
 
 	MaxHealth = 100,
-	RespawnTime = 3, -- seconds before you come back after being eaten
-	SpawnShieldTime = 3, -- seconds of protection right after spawning
+	RespawnTime = 2, -- seconds before you come back after being eaten
+	SpawnShieldTime = 2, -- seconds of protection right after spawning
 
 	SodaHeal = 35, -- health from a soda pickup
 	SodaRespawnTime = 15, -- seconds before a soda comes back
+
+	-- How players move. Bigger numbers = faster.
+	Movement = {
+		WalkSpeed = 22, -- normal running speed (Roblox's default is 16)
+		JumpPower = 50,
+
+		SlideSpeed = 60, -- speed at the start of a slide (C or Ctrl while running)
+		SlideTime = 0.7, -- how long a slide lasts
+		SlideCooldown = 0.6,
+
+		DashSpeed = 90, -- speed of a dash (Shift)
+		DashTime = 0.16, -- how long a dash lasts
+		DashCooldown = 1.5,
+
+		DoubleJumpPower = 48, -- upward speed of the second jump (Space in the air)
+	},
 }
 
 return GameConfig

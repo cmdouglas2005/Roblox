@@ -138,7 +138,7 @@ end
 
 -- Round info (top middle)
 local roundLabel = label({
-	Size = UDim2.fromOffset(500, 40),
+	Size = UDim2.fromOffset(700, 40),
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 10),
 	TextSize = 28,
@@ -167,32 +167,34 @@ local function updateRound()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
 	local message = ReplicatedStorage:GetAttribute("Message") or ""
+	local mapName = ReplicatedStorage:GetAttribute("MapName") or "Random"
 	if state == "Playing" then
-		roundLabel.Text = string.format("%s   |   Your kills: %d / %d", formatTime(timeLeft), myKills(), GameConfig.KillsToWin)
+		roundLabel.Text = string.format("%s   |   %s   |   Your kills: %d / %d", formatTime(timeLeft), mapName, myKills(), GameConfig.KillsToWin)
 		banner.Visible = false
 	elseif state == "RoundOver" then
-		roundLabel.Text = "Round over"
+		roundLabel.Text = "Match over"
 		banner.Text = message
 		banner.Visible = true
 	else
-		roundLabel.Text = "Warm-up! Next round in " .. timeLeft
+		roundLabel.Text = string.format("Lobby: stand on a pad to vote. Next map: %s (%d)", mapName, timeLeft)
 		banner.Visible = false
 	end
 end
 ReplicatedStorage:GetAttributeChangedSignal("TimeLeft"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("Message"):Connect(updateRound)
+ReplicatedStorage:GetAttributeChangedSignal("MapName"):Connect(updateRound)
 updateRound()
 
 -- Controls help (bottom right)
 label({
-	Size = UDim2.fromOffset(360, 60),
+	Size = UDim2.fromOffset(420, 80),
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -20, 1, -90),
 	TextSize = 16,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	TextTransparency = 0.2,
-	Text = "1-4: pick food   Click: fire\nRight-click: zoom (Corn Cob)   Tab: scoreboard",
+	Text = "1-4: pick food   Click: fire   Right-click: zoom\nShift: dash   C: slide   Space in air: double jump\nTab: scoreboard",
 })
 
 -- Kill feed (left side)

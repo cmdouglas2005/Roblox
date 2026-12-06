@@ -11,7 +11,7 @@ local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponC
 
 local CombatService = {}
 
-local remotes: Folder
+local remotes: any -- the RemoteEvents folder made in Main
 local effectsFolder: Folder
 local lastFired: { [Player]: { [string]: number } } = {}
 
