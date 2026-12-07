@@ -160,6 +160,7 @@ local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number
 		-- Remember who hit them so the right person gets the kill
 		humanoid:SetAttribute("LastAttacker", attacker.Name)
 		humanoid:SetAttribute("LastWeapon", weaponName)
+		humanoid:SetAttribute("LastHeadshot", headshot == true) -- for the Extra Crispy medal
 		humanoid:SetAttribute("LastHitTime", os.clock())
 	end
 	local before = humanoid.Health

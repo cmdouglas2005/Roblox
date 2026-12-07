@@ -17,7 +17,7 @@ remotes.Name = "Remotes"
 for _, name in {
 	"FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote",
 	"Effect", "Damaged", "SetStance", "UseSugar", "ThrowGrenade", "QuickMelee",
-	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady", "XpGained", "LevelUp",
+	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady", "XpGained", "LevelUp", "Medal",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name

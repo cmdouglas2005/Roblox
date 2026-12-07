@@ -39,6 +39,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local Perks = require(ReplicatedStorage.Shared.Perks)
 local Levels = require(ReplicatedStorage.Shared.Levels)
+local Medals = require(ReplicatedStorage.Shared.Medals)
 local Maps = require(script.Parent.Maps)
 local MapKit = require(script.Parent.Maps.MapKit)
 local Lobby = require(script.Parent.Lobby)
@@ -71,6 +72,14 @@ local notReady: { [Player]: boolean } = {}
 local currentMode = GameConfig.Modes[1]
 local teamOfName: { [string]: string } = {}
 local teamScores: { [string]: number } = {}
+
+-- Medals (shared/Medals.luau): kill streaks (kills since you were last
+-- eaten), quick kills in a row, who ate whom last (for revenge), and
+-- whether anyone has made the first kill of the match yet
+local streaks: { [string]: number } = {}
+local multiKills: { [string]: { Count: number, At: number } } = {}
+local lastKilledBy: { [string]: string } = {}
+local firstKillDone = false
 
 local function teamMode(): boolean
 	return currentMode.Teams == true
@@ -106,7 +115,13 @@ end
 local function publishScoreboard()
 	local list = {}
 	for name, score in scores do
-		table.insert(list, { Name = name, Kills = score.Kills, Deaths = score.Deaths, Assists = score.Assists, Bot = score.IsBot, Team = teamOfName[name] })
+		local entry = { Name = name, Kills = score.Kills, Deaths = score.Deaths, Assists = score.Assists, Bot = score.IsBot, Team = teamOfName[name] }
+		if score.IsBot and BotService then
+			-- Players' levels and pings are player attributes (Level, PingMs);
+			-- bots have made-up ones so they look like everyone else
+			entry.Level, entry.Ping = BotService.profileOf(name)
+		end
+		table.insert(list, entry)
 	end
 	table.sort(list, function(a, b)
 		if a.Kills ~= b.Kills then
@@ -190,6 +205,90 @@ local function scoreFor(name: string, isBot: boolean)
 	return scores[name]
 end
 
+-- Kill streaks: players see theirs on the killstreak meter (attribute Streak)
+local function setStreak(name: string, value: number)
+	streaks[name] = value
+	local player = Players:FindFirstChild(name)
+	if player and player:IsA("Player") then
+		player:SetAttribute("Streak", value)
+	end
+end
+
+-- Who has the most kills (nil if nobody has enough yet, or it's a tie)
+local function leaderName(): string?
+	local bestName: string? = nil
+	local bestKills = Medals.LeaderMinKills - 1
+	local tie = false
+	for name, score in scores do
+		if score.Kills > bestKills then
+			bestName, bestKills, tie = name, score.Kills, false
+		elseif score.Kills == bestKills then
+			tie = true
+		end
+	end
+	return if tie then nil else bestName
+end
+
+-- Which medals a kill earns (see shared/Medals.luau)
+local function earnMedals(killerName: string, victimName: string, humanoid: Humanoid, weaponName: string?, victimStreak: number, wasLeader: boolean, wonMatch: boolean): { string }
+	local earned = { "WellDone" }
+	local weapon = if weaponName then WeaponConfig.Weapons[weaponName] else nil
+	if humanoid:GetAttribute("LastHeadshot") == true then
+		table.insert(earned, "ExtraCrispy")
+	end
+	if weapon and weapon.Slot == "Melee" then
+		table.insert(earned, "Tenderized")
+	end
+	-- Far away (shots only, not grenades, traps or melee)
+	local killer = CombatService.findFighter(killerName)
+	local killerRoot = killer and killer:FindFirstChild("HumanoidRootPart")
+	local victimRoot = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
+	if weapon and weapon.Slot ~= "Melee" and weapon.Slot ~= "Throwable" and killerRoot and victimRoot
+		and killerRoot:IsA("BasePart") and victimRoot:IsA("BasePart")
+		and (killerRoot.Position - victimRoot.Position).Magnitude >= Medals.LongRange then
+		table.insert(earned, "SpecialDelivery")
+	end
+	-- Quick kills in a row
+	local now = os.clock()
+	local multi = multiKills[killerName]
+	if multi and now - multi.At <= Medals.MultiKillWindow then
+		multi.Count += 1
+	else
+		multi = { Count = 1, At = now }
+		multiKills[killerName] = multi
+	end
+	multi.At = now
+	local multiMedal = Medals.forMultiKill(multi.Count)
+	if multiMedal then
+		table.insert(earned, multiMedal)
+	end
+	if not firstKillDone then
+		firstKillDone = true
+		table.insert(earned, "OrderUp")
+	end
+	if lastKilledBy[killerName] == victimName then
+		lastKilledBy[killerName] = nil -- paid back
+		table.insert(earned, "ServedCold")
+	end
+	if wasLeader then
+		table.insert(earned, "HeadChef")
+	end
+	if victimStreak >= Medals.ShutdownStreak then
+		table.insert(earned, "KitchenClosed")
+	end
+	local streak = (streaks[killerName] or 0) + 1
+	setStreak(killerName, streak)
+	local streakMedal = Medals.forStreak(streak)
+	if streakMedal then
+		table.insert(earned, streakMedal)
+	end
+	if wonMatch then
+		table.insert(earned, "ClosingTime")
+	end
+	Medals.sort(earned)
+	return earned
+end
+
 -- Called when anyone (player or bot) dies
 function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBot: boolean)
 	local weapon = humanoid:GetAttribute("LastWeapon")
@@ -209,19 +308,17 @@ function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBo
 				deaths.Value += 1
 			end
 		end
+		-- Getting eaten ends your streak
+		local victimStreak = streaks[victimName] or 0
+		setStreak(victimName, 0)
+		multiKills[victimName] = nil
 		if killerName then
 			local killerPlayer = Players:FindFirstChild(killerName)
 			local isPlayer = killerPlayer ~= nil and killerPlayer:IsA("Player")
+			local wasLeader = leaderName() == victimName -- before this kill counts
+			local wonBefore = someoneWon
 			local score = scoreFor(killerName, not isPlayer)
 			score.Kills += 1
-			if isPlayer then
-				local kills = getStat(killerPlayer :: Player, "Kills")
-				if kills then
-					kills.Value += 1
-				end
-				DataService.addCoins(killerPlayer :: Player, GameConfig.KillReward)
-				DataService.addXP(killerPlayer :: Player, Levels.XP.Kill, "Kill")
-			end
 			local killerTeam = teamOfName[killerName]
 			if teamMode() then
 				if killerTeam then
@@ -233,6 +330,17 @@ function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBo
 				end
 			elseif score.Kills >= GameConfig.KillsToWin then
 				someoneWon = true
+			end
+			local medals = earnMedals(killerName, victimName, humanoid, weapon, victimStreak, wasLeader, someoneWon and not wonBefore)
+			lastKilledBy[victimName] = killerName
+			if isPlayer then
+				local kills = getStat(killerPlayer :: Player, "Kills")
+				if kills then
+					kills.Value += 1
+				end
+				DataService.addCoins(killerPlayer :: Player, GameConfig.KillReward)
+				DataService.addXP(killerPlayer :: Player, Levels.XP.Kill + Medals.xpFor(medals), "Kill")
+				remotes.Medal:FireClient(killerPlayer, medals)
 			end
 		end
 		-- Assists: everyone else who did enough damage lately
@@ -391,7 +499,12 @@ end
 local function resetScores()
 	table.clear(scores)
 	table.clear(playedThisMatch)
+	table.clear(streaks)
+	table.clear(multiKills)
+	table.clear(lastKilledBy)
+	firstKillDone = false
 	for _, player in Players:GetPlayers() do
+		player:SetAttribute("Streak", 0)
 		local kills = getStat(player, "Kills")
 		local deaths = getStat(player, "Deaths")
 		if kills then
@@ -706,6 +819,25 @@ function RoundService.init(remoteFolder: Folder, botService)
 		playedThisMatch[player] = nil
 		votes[player] = nil
 		teamOfName[player.Name] = nil
+		streaks[player.Name] = nil
+		multiKills[player.Name] = nil
+		lastKilledBy[player.Name] = nil
+	end)
+
+	-- Everyone's ping, for the scoreboard (Tab). Roblox only knows it in a
+	-- live server (in Studio it's 0, and the scoreboard shows a dash).
+	task.spawn(function()
+		while true do
+			for _, player in Players:GetPlayers() do
+				local ok, seconds = pcall(function()
+					return player:GetNetworkPing()
+				end)
+				if ok and typeof(seconds) == "number" and seconds > 0 then
+					player:SetAttribute("PingMs", math.floor(seconds * 1000 + 0.5))
+				end
+			end
+			task.wait(3)
+		end
 	end)
 
 	-- Eaten? Go back to the lobby right away instead of respawning in the match

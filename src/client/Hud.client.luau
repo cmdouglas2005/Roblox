@@ -19,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local Perks = require(Shared:WaitForChild("Perks"))
+local Medals = require(Shared:WaitForChild("Medals"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
 local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
@@ -30,6 +31,7 @@ local damaged = remotes:WaitForChild("Damaged") :: RemoteEvent
 local assistRemote = remotes:WaitForChild("Assist") :: RemoteEvent
 local xpGained = remotes:WaitForChild("XpGained") :: RemoteEvent
 local levelUp = remotes:WaitForChild("LevelUp") :: RemoteEvent
+local medalRemote = remotes:WaitForChild("Medal") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -181,20 +183,7 @@ local killBanner = label({
 })
 local killScale = Instance.new("UIScale")
 killScale.Parent = killBanner
-local streakLabel = label({
-	Size = UDim2.fromOffset(600, 34),
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.585),
-	TextSize = 26,
-	TextColor3 = GOLD,
-	TextStrokeTransparency = 0,
-	TextTransparency = 1,
-})
-local streak = 0
-local lastKillAt = -math.huge
 local killToken = 0
-
-local STREAK_NAMES = { [2] = "DOUBLE KILL!", [3] = "TRIPLE KILL!", [4] = "FOOD FRENZY!", [5] = "ALL YOU CAN EAT!" }
 
 hitConfirm.OnClientEvent:Connect(function(killed: boolean, headshot: boolean, amount: number?, position: Vector3?, victimName: string?)
 	-- Hit marker: white, gold for headshots, red for kills
@@ -220,21 +209,9 @@ hitConfirm.OnClientEvent:Connect(function(killed: boolean, headshot: boolean, am
 		killBanner.TextStrokeTransparency = 0
 		killScale.Scale = 1.5
 		tween(killScale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
-		local now = os.clock()
-		streak = if now - lastKillAt < 4 then streak + 1 else 1
-		lastKillAt = now
-		if streak >= 2 then
-			streakLabel.Text = STREAK_NAMES[math.min(streak, 5)]
-			streakLabel.TextTransparency = 0
-			streakLabel.TextStrokeTransparency = 0
-		else
-			streakLabel.TextTransparency = 1
-			streakLabel.TextStrokeTransparency = 1
-		end
 		task.delay(1.6, function()
 			if killToken == token then
 				tween(killBanner, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
-				tween(streakLabel, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
 			end
 		end)
 	else
@@ -270,6 +247,247 @@ assistRemote.OnClientEvent:Connect(function(victimName: string?, coins: number?)
 		end
 	end)
 end)
+
+---------------------------------------------------------------- Medals (bottom middle, above the weapons)
+
+-- Badges for great plays (shared/Medals.luau). The server sends the ones
+-- each kill earned; they pop in one after another, then fade away.
+local medalRow = box({
+	Size = UDim2.fromOffset(760, 100),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -124),
+	BackgroundTransparency = 1,
+})
+local medalLayout = Instance.new("UIListLayout")
+medalLayout.FillDirection = Enum.FillDirection.Horizontal
+medalLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+medalLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+medalLayout.SortOrder = Enum.SortOrder.LayoutOrder
+medalLayout.Padding = UDim.new(0, 8)
+medalLayout.Parent = medalRow
+local medalToken = 0
+
+local function medalBadge(id: string, order: number): (Frame?, UIScale?)
+	local medal = Medals.List[id]
+	if not medal then
+		return nil, nil
+	end
+	local holder = box({
+		Size = UDim2.fromOffset(92, 98),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = medalRow,
+	})
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0
+	scale.Parent = holder
+	local badge = box({
+		Size = UDim2.fromOffset(60, 60),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 2),
+		BackgroundColor3 = medal.Color,
+		Parent = holder,
+	})
+	corner(badge, UDim.new(0.5, 0))
+	outlineStroke(badge, 3, WHITE)
+	-- A little shine across the top
+	local shine = Instance.new("UIGradient")
+	shine.Rotation = 90
+	shine.Color = ColorSequence.new(medal.Color:Lerp(WHITE, 0.45), medal.Color:Lerp(Color3.new(0, 0, 0), 0.15))
+	shine.Parent = badge
+	label({
+		Size = UDim2.fromScale(1, 1),
+		Text = medal.Icon,
+		TextSize = 32,
+		TextStrokeTransparency = 1,
+		Parent = badge,
+	})
+	label({
+		Size = UDim2.new(1, 0, 0, 34),
+		Position = UDim2.fromOffset(0, 64),
+		Text = string.upper(medal.Name),
+		TextSize = 14,
+		TextWrapped = true,
+		TextColor3 = medal.Color:Lerp(WHITE, 0.55),
+		TextStrokeTransparency = 0.1,
+		Parent = holder,
+	})
+	return holder, scale
+end
+
+medalRemote.OnClientEvent:Connect(function(ids: any)
+	if typeof(ids) ~= "table" then
+		return
+	end
+	medalToken += 1
+	local token = medalToken
+	for _, child in medalRow:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local shown = 0
+	for _, id in ids do
+		if typeof(id) == "string" and shown < 6 then
+			local holder, scale = medalBadge(id, shown)
+			if holder and scale then
+				local delay = shown * 0.13
+				shown += 1
+				local pitch = 1 + shown * 0.12
+				task.delay(delay, function()
+					if medalToken == token and scale.Parent then
+						tween(scale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+						ClientVfx.sound(HIT_SOUND, nil, 0.35, pitch)
+					end
+				end)
+			end
+		end
+	end
+	task.delay(2.6 + shown * 0.13, function()
+		if medalToken ~= token then
+			return
+		end
+		for _, holder in medalRow:GetChildren() do
+			local scale = holder:FindFirstChildOfClass("UIScale")
+			if scale then
+				tween(scale, 0.3, { Scale = 0 }, Enum.EasingStyle.Back)
+			end
+		end
+		task.wait(0.35)
+		if medalToken == token then
+			for _, child in medalRow:GetChildren() do
+				if child:IsA("Frame") then
+					child:Destroy()
+				end
+			end
+		end
+	end)
+end)
+
+---------------------------------------------------------------- Killstreak meter (left side, above the level)
+
+-- How many kills you have since you were last eaten (attribute Streak,
+-- set by the server). The bar fills toward the streak medals at 5, 10
+-- and 15, which are shown beside it.
+local STREAK_TOP = Medals.StreakSteps[#Medals.StreakSteps]
+local streakMeter = box({
+	Size = UDim2.fromOffset(110, 168),
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 20, 1, -176),
+	BackgroundTransparency = 1,
+	Visible = false,
+})
+local streakGroup = Instance.new("CanvasGroup")
+streakGroup.Size = UDim2.fromScale(1, 1)
+streakGroup.BackgroundTransparency = 1
+streakGroup.GroupTransparency = 1
+streakGroup.Parent = streakMeter
+local streakNumber = label({
+	Size = UDim2.fromOffset(52, 34),
+	Position = UDim2.fromOffset(0, 0),
+	Text = "0",
+	TextSize = 30,
+	TextColor3 = GOLD,
+	TextStrokeTransparency = 0,
+	Parent = streakGroup,
+})
+local streakNumberScale = Instance.new("UIScale")
+streakNumberScale.Parent = streakNumber
+label({
+	Size = UDim2.fromOffset(52, 14),
+	Position = UDim2.fromOffset(0, 32),
+	Text = "STREAK",
+	TextSize = 12,
+	TextStrokeTransparency = 0.2,
+	Parent = streakGroup,
+})
+local BAR_HEIGHT = 112
+local streakBar = box({
+	Size = UDim2.fromOffset(16, BAR_HEIGHT),
+	Position = UDim2.fromOffset(18, 52),
+	BackgroundColor3 = Color3.fromRGB(30, 26, 34),
+	BackgroundTransparency = 0.2,
+	Parent = streakGroup,
+})
+corner(streakBar, UDim.new(0.5, 0))
+outlineStroke(streakBar, 1.5, Color3.fromRGB(15, 12, 18))
+local streakFill = box({
+	Size = UDim2.fromScale(1, 0),
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.fromScale(0, 1),
+	BackgroundColor3 = WHITE,
+	Parent = streakBar,
+})
+corner(streakFill, UDim.new(0.5, 0))
+local fillColors = Instance.new("UIGradient")
+fillColors.Rotation = -90 -- yellow at the bottom, red at the top
+fillColors.Color = ColorSequence.new(Color3.fromRGB(255, 220, 80), Color3.fromRGB(255, 70, 50))
+fillColors.Parent = streakFill
+type StreakStep = { Kills: number, Icon: TextLabel, Count: TextLabel }
+local streakSteps: { StreakStep } = {}
+for _, kills in Medals.StreakSteps do
+	local y = 52 + BAR_HEIGHT * (1 - kills / STREAK_TOP)
+	box({
+		Size = UDim2.fromOffset(16, 2),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(18, y),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.3,
+		ZIndex = 2,
+		Parent = streakGroup,
+	})
+	local medalId = Medals.forStreak(kills)
+	local medal = if medalId then Medals.List[medalId] else nil
+	local icon = label({
+		Size = UDim2.fromOffset(26, 26),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(40, y),
+		Text = if medal then medal.Icon else "",
+		TextSize = 20,
+		TextStrokeTransparency = 1,
+		Parent = streakGroup,
+	})
+	local count = label({
+		Size = UDim2.fromOffset(30, 18),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(68, y),
+		Text = tostring(kills),
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = streakGroup,
+	})
+	table.insert(streakSteps, { Kills = kills, Icon = icon, Count = count })
+end
+
+local shownStreak = 0
+local function updateStreak()
+	local value = player:GetAttribute("Streak")
+	local streakNow = if typeof(value) == "number" then value else 0
+	local inMatch = ReplicatedStorage:GetAttribute("RoundState") == "Playing" and not player:GetAttribute("InLobby")
+	local show = inMatch and streakNow > 0
+	if show then
+		streakMeter.Visible = true
+		tween(streakGroup, 0.25, { GroupTransparency = 0 })
+	else
+		tween(streakGroup, 0.4, { GroupTransparency = 1 })
+	end
+	streakNumber.Text = tostring(streakNow)
+	if streakNow > shownStreak then
+		streakNumberScale.Scale = 1.5
+		tween(streakNumberScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	end
+	shownStreak = streakNow
+	tween(streakFill, 0.3, { Size = UDim2.fromScale(1, math.clamp(streakNow / STREAK_TOP, 0, 1)) })
+	for _, step in streakSteps do
+		local reached = streakNow >= step.Kills
+		step.Icon.TextTransparency = if reached then 0 else 0.55
+		step.Count.TextColor3 = if reached then GOLD else Color3.fromRGB(200, 200, 210)
+	end
+end
+player:GetAttributeChangedSignal("Streak"):Connect(updateStreak)
+player:GetAttributeChangedSignal("InLobby"):Connect(updateStreak)
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateStreak)
+updateStreak()
 
 ---------------------------------------------------------------- Getting hit: red flash and direction arrows
 
@@ -927,7 +1145,6 @@ end
 RunService.RenderStepped:Connect(updateFrame)
 
 player.CharacterAdded:Connect(function()
-	streak = 0
 	damageFlash = 0
 	trailFraction = 1
 end)

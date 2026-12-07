@@ -1,13 +1,15 @@
--- DeathScreen: when you get eaten in a match, shows who got you and counts
--- down to your respawn. BACK TO LOBBY takes you to the lobby instead, where
--- the Store (B) and Loadout (L) work. While a match is on, PLAY (or the P
--- key) in the lobby puts you back in the fight.
+-- DeathScreen: when you get eaten in a match, shows who got you (and how
+-- much health they have left), and the camera follows them until you
+-- respawn. BACK TO LOBBY takes you to the lobby instead, where the Store (B)
+-- and Loadout (L) work. While a match is on, PLAY (or the P key) in the
+-- lobby puts you back in the fight.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
+local SpectateCam = require(script.Parent:WaitForChild("SpectateCam"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
@@ -33,9 +35,9 @@ end
 ---------------------------------------------------------------- You got eaten
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(460, 214),
+	Size = UDim2.fromOffset(460, 236),
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.62),
+	Position = UDim2.fromScale(0.5, 0.72), -- low, so you can watch whoever got you
 	BackgroundTransparency = 0.08,
 	Visible = false,
 	Parent = gui,
@@ -60,9 +62,17 @@ local byLabel = UiKit.text({
 	Text = "",
 	Parent = panel,
 })
+local healthLabel = UiKit.text({
+	Size = UDim2.new(1, -24, 0, 22),
+	Position = UDim2.fromOffset(12, 86),
+	TextSize = 18,
+	RichText = true,
+	Text = "",
+	Parent = panel,
+})
 local countdown = UiKit.text({
 	Size = UDim2.new(1, 0, 0, 22),
-	Position = UDim2.fromOffset(0, 88),
+	Position = UDim2.fromOffset(0, 110),
 	TextSize = 17,
 	TextTransparency = 0.15,
 	Text = "",
@@ -71,7 +81,7 @@ local countdown = UiKit.text({
 local lobbyButton = UiKit.button({
 	Size = UDim2.fromOffset(250, 50),
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 120),
+	Position = UDim2.new(0.5, 0, 0, 142),
 	Text = "BACK TO LOBBY",
 	TextSize = 25,
 	TextColor3 = DARK_TEXT,
@@ -79,7 +89,7 @@ local lobbyButton = UiKit.button({
 })
 UiKit.text({
 	Size = UDim2.new(1, -20, 0, 20),
-	Position = UDim2.fromOffset(10, 180),
+	Position = UDim2.fromOffset(10, 202),
 	TextSize = 14,
 	TextTransparency = 0.3,
 	Text = "Shop or change your loadout, then press PLAY to jump back in",
@@ -106,6 +116,40 @@ local function showKiller()
 	byLabel.Text = string.format('by <font color="%s">%s</font>%s', hex(UiKit.Accent), lastKiller :: string, with)
 end
 
+-- Whoever got you: a player's character or a bot (nil if they're gone)
+local function killerModel(): Model?
+	if not lastKiller or math.abs(lastKillAt - diedAt) > 3 then
+		return nil
+	end
+	local other = Players:FindFirstChild(lastKiller)
+	if other and other:IsA("Player") then
+		return other.Character
+	end
+	local bots = workspace:FindFirstChild("Bots")
+	local bot = bots and bots:FindFirstChild(lastKiller)
+	return if bot and bot:IsA("Model") then bot else nil
+end
+
+-- Watch them until you respawn (not if you ate yourself)
+local function watchKiller()
+	local model = killerModel()
+	if model and model ~= player.Character and panel.Visible then
+		SpectateCam.follow(model)
+	end
+end
+
+local function showKillerHealth()
+	local model = killerModel()
+	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+	if not humanoid or model == player.Character then
+		healthLabel.Text = ""
+	elseif humanoid.Health <= 0 then
+		healthLabel.Text = "They got eaten too!"
+	else
+		healthLabel.Text = string.format('They have <font color="%s">%d health</font> left', hex(UiKit.Good), math.ceil(humanoid.Health))
+	end
+end
+
 killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string, weaponName: string?)
 	if victimName ~= player.Name then
 		return
@@ -115,6 +159,9 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 	lastKillAt = os.clock()
 	if panel.Visible then
 		showKiller()
+		if not SpectateCam.isActive() then
+			watchKiller()
+		end
 	end
 end)
 
@@ -132,14 +179,22 @@ local function onDied()
 	local token = deathToken
 	diedAt = os.clock()
 	showKiller()
+	healthLabel.Text = ""
 	lobbyButton.Text = "BACK TO LOBBY"
 	lobbyButton.Active = true
 	panel.Visible = true
+	-- A moment to see yourself go down, then the camera follows whoever got you
+	task.delay(0.6, function()
+		if deathToken == token and not SpectateCam.isActive() then
+			watchKiller()
+		end
+	end)
 	-- Count down to the respawn (Roblox brings you back after RespawnTime)
 	task.spawn(function()
 		while deathToken == token do
 			local left = math.ceil(GameConfig.RespawnTime - (os.clock() - diedAt))
 			countdown.Text = if left > 0 then string.format("Back in the fight in %d...", left) else "Here you go!"
+			showKillerHealth()
 			task.wait(0.1)
 		end
 	end)
@@ -147,6 +202,7 @@ end
 
 local function watchCharacter(character: Model)
 	hidePanel()
+	SpectateCam.stop() -- back in your own body
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.Died:Connect(onDied)

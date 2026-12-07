@@ -53,6 +53,8 @@ type BotInfo = {
 	Perks: { string }, -- two random passive perks
 	PerkRarity: { [string]: number }, -- and their rarities
 	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
+	Level: number, -- made up, for the scoreboard (Tab)
+	Ping: number, -- made up too, in milliseconds
 }
 
 local botInfo: { [string]: BotInfo } = {}
@@ -561,12 +563,25 @@ function BotService.fill(count: number)
 			Perks = randomPerks(),
 			PerkRarity = {},
 			Outfit = nil,
+			-- Mostly low levels, a few high ones, like a real server
+			Level = 1 + math.floor(math.random() ^ 1.8 * 35),
+			Ping = math.random(28, 95),
 		}
 		info.PerkRarity = randomPerkRarities(info.Perks)
 		botInfo[info.Name] = info
 		active[info.Name] = true
 		task.spawn(spawnBot, info)
 	end
+end
+
+-- A bot's made-up level and ping for the scoreboard (nil if there's no such bot)
+function BotService.profileOf(name: string): (number?, number?)
+	local info = botInfo[name]
+	if not info then
+		return nil, nil
+	end
+	-- The ping wobbles a little, like a real connection
+	return info.Level, math.max(12, info.Ping + math.random(-6, 6))
 end
 
 function BotService.removeAll()
