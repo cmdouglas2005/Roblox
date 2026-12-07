@@ -17,6 +17,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
+local AnimationIds = require(game:GetService("ReplicatedStorage").Shared.AnimationIds)
 local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponConfig)
 local StatusRules = require(game:GetService("ReplicatedStorage").Shared.StatusRules)
 local Perks = require(game:GetService("ReplicatedStorage").Shared.Perks)
@@ -207,11 +208,13 @@ end
 
 ---------------------------------------------------------------- Animations
 
--- The standard Roblox R15 animations (the same ones players use)
+-- The standard Roblox R15 animations (the same ones players use), except
+-- running: bots run with the game's own sprint, like players do (see
+-- CharacterAnimations)
 local ANIMATIONS = {
 	Idle = "rbxassetid://507766666",
 	Walk = "rbxassetid://507777826",
-	Run = "rbxassetid://507767714",
+	Run = AnimationIds.get("Sprint"),
 	Jump = "rbxassetid://507765000",
 	Fall = "rbxassetid://507767968",
 	Climb = "rbxassetid://507765644",

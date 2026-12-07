@@ -10,6 +10,9 @@ local CombatService = require(script.Parent.CombatService)
 local BotService = require(script.Parent.BotService)
 local RoundService = require(script.Parent.RoundService)
 local SugarService = require(script.Parent.SugarService)
+local CharacterAnimations = require(script.Parent.CharacterAnimations)
+local WeaponAnimations = require(script.Parent.WeaponAnimations)
+local Emotes = require(script.Parent.Emotes)
 
 -- RemoteEvents let the server and players' computers talk to each other
 local remotes = Instance.new("Folder")
@@ -18,6 +21,7 @@ for _, name in {
 	"FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote",
 	"Effect", "Damaged", "SetStance", "UseSugar", "ThrowGrenade", "QuickMelee",
 	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady", "XpGained", "LevelUp", "Medal",
+	"PlayEmote",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -73,6 +77,9 @@ end)
 Stances.run() -- bend bodies into their poses here too, so shots hit the right spot
 
 Graphics.setup()
+CharacterAnimations.init() -- the game's own run animation for players
+WeaponAnimations.init(remotes) -- hold / shoot / reload / throw poses everyone sees
+Emotes.init(remotes) -- the emote menu (G)
 DataService.init(remotes)
 CombatService.init(remotes)
 SugarService.init(remotes)

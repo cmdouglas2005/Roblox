@@ -951,7 +951,7 @@ label({
 	TextTransparency = 0.1,
 	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons   F: quick melee\n"
 		.. "Q, E, X: abilities   H: sugar heal   Tab: scoreboard   Perks: Shift dash, double jump\n"
-		.. "C/Ctrl: tap to crouch (slide when running), hold to lie down\n"
+		.. "C/Ctrl: tap to crouch (slide when running), hold to lie down   G: emotes\n"
 		.. "Lobby: B store, L loadout, V vote, P play.   All the keys: SETTINGS > CONTROLS",
 	Parent = helpPanel,
 })

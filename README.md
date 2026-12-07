@@ -72,6 +72,7 @@ it to lie down), and a Dash button shows up if you have the Hot Sauce perk.
 | F | Quick melee: swing your melee weapon without switching to it, then you're straight back on your gun |
 | Q, E, X | Use one of your three abilities: throw a grenade or drop a trap. Each one recharges on its own |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
+| G | Emotes: pick an emote that everyone can see (see below) |
 | Hold Tab | Scoreboard: everyone's level, kills, deaths, assists and ping |
 | B | Store (in the lobby) |
 | L | Loadout: pick your weapons, your abilities and your perks (in the lobby) |
@@ -111,6 +112,17 @@ takes about a second and you can't shoot while you do it (shooting, switching
 weapons, dashing or sliding cancels it). Then you heal 80 health quickly
 (over 1.2 seconds), and the ability has an 18 second cooldown, shown in the
 box at the bottom of the screen.
+
+**Body animations and emotes:** other players see your character hold its
+weapon properly: two-handed guns (rifles, shotguns, snipers, LMGs and rocket
+launchers) at the shoulder, one-handed guns out in front. They also see it
+kick back when a one-handed gun fires, raise a two-handed gun to the eye
+after an aimed shot, reload, and throw (thrown weapons and abilities).
+Everyone runs with the game's own sprint, bots too. Press **G** (or the
+EMOTES button on the left) to pick an emote: Eat Donut, Chef's Kiss or
+Victory Dance (it keeps going until you stop). Moving, jumping, shooting or
+switching weapons stops it. Matches are first person, so you only see your
+own emotes in the lobby. Ropilot made these animations.
 
 **Weapons and the store:** your hotbar at the bottom of the screen shows a
 picture of each of your three weapons, a Primary, a Secondary and a Melee
@@ -346,12 +358,15 @@ All the numbers are in plain files you can edit:
 - `src/shared/Perks.luau`: the perks, what they do, and their rarities.
 - `src/shared/Levels.luau`: XP for kills, assists and matches, and how much XP each level takes.
 - `src/shared/Medals.luau`: the medals, their extra XP and the rules for each one.
+- `src/shared/AnimationIds.luau`: the game's own animations (running, weapon holds, shooting, reloading, throwing and emotes). An Animation with the same name in ReplicatedStorage > Animations is used instead, so a new version made in Studio only needs that Animation changed.
+- `src/shared/EmoteList.luau`: the emotes in the emote menu (G). Add an animation to `AnimationIds`, then a row here.
+- `src/server/WeaponAnimations.luau`: which weapon animation plays when (holds, shots, aimed shots, reloads, throws); `src/server/Emotes.luau` plays emotes; `src/server/CharacterAnimations.luau` swaps the sprint into players' running.
 - `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, the colors in Settings, and the other saved settings (screen shake, flashes).
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
   extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
   comes with, because two of each washes the picture out.
-- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the Tab scoreboard (`Scoreboard`), watching other fighters (`Spectate`, `SpectateCam`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`), loadout presets (`PresetData`), movement and weapons.
+- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the Tab scoreboard (`Scoreboard`), watching other fighters (`Spectate`, `SpectateCam`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`, `EmoteMenu`), loadout presets (`PresetData`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 
@@ -374,6 +389,17 @@ code.
   every time it's built (for example `Food Court`, `Pizza Kitchen`,
   `Rooftop Diner`, `Mall`, or `Lobby`). Place them around (0, 0, 0), where the maps
   are built.
+- **ReplicatedStorage > Animations**: an Animation here with the same name
+  as one in `src/shared/AnimationIds.luau` (for example `Sprint`) replaces
+  that animation. The animations' editable sources (KeyframeSequences) are in
+  **ServerStorage > RopilotAnimations**.
+
+**Scripts always go through the code folders (GitHub), never only Studio.**
+Rojo owns ReplicatedStorage > Shared, ServerScriptService > Server and
+StarterPlayerScripts > Client: anything added or changed inside them in
+Studio (by you or Ropilot) is overwritten or deleted the next time Rojo
+syncs. Ropilot is great for models, maps and animations; ask Claude to put
+any script changes into the code.
 
 ## Setting up (first time only, Windows)
 

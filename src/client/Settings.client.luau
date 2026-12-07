@@ -296,7 +296,7 @@ local CONTROLS = {
 	{ "1, 2, 3 or scroll", "Switch weapons" },
 	{ "F", "Quick melee" },
 	{ "Q, E, X", "Your three abilities" },
-	{ "H", "Sugar packet (heal)" },
+	{ "H / G", "Sugar packet (heal) / Emote menu" },
 	{ "C or Ctrl", "Tap: crouch (slide when running). Hold: lie down" },
 	{ "Space", "Jump (in the air: double jump, with Jumping Beans)" },
 	{ "Shift", "Dash (with the Hot Sauce perk)" },
