@@ -233,7 +233,8 @@ local function fire(tool: Tool, stats)
 	end
 	local direction = offset.Unit
 	local seed = seedMaker:NextInteger(1, 2 ^ 30)
-	local aiming = FpsState.aiming
+	-- Snipers only get the scope's accuracy once the scope is all the way up
+	local aiming = FpsState.aiming and (not stats.Zoom or FpsState.aimAmount > 0.85)
 	fireWeapon:FireServer(tool.Name, aimPoint, seed, aiming)
 
 	FpsState.lastShot = os.clock()

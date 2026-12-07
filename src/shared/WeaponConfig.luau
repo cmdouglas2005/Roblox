@@ -20,6 +20,9 @@
 --   Effect    (optional) a status effect it puts on whoever it hits, see Effects below
 --   FalloffStart, FalloffEnd, FalloffMin  (optional, guns) damage drops after
 --             FalloffStart studs, down to FalloffMin (0.5 = half) at FalloffEnd studs
+--   Zoom      (snipers) right-click brings up a scope. Shots only get the
+--             scope's accuracy once it's all the way up
+--   ScopeSpeed (snipers) how fast the scope comes up (lower = slower)
 --
 -- Balance: players have GameConfig.MaxHealth health (200). To make every
 -- weapon stronger or weaker at once, change GameConfig.DamageMultiplier.
@@ -167,9 +170,11 @@ WeaponConfig.Weapons = {
 		Icon = "🌭",
 		Slot = "Primary", Class = "Sniper Rifle", Faction = "Bakery", Kind = "hitscan",
 		Price = 0, -- starter: everyone has it
-		Description = "High-powered precision shot. Headshots are a one-hit kill. Right-click to use the scope.",
-		Damage = 100, HeadshotMultiplier = 2, Cooldown = 1.3, Automatic = false,
-		Range = 700, Spread = 0, Zoom = true, MagSize = 5, ReloadTime = 2.4,
+		Description = "A precision shot: a headshot plus any hit finishes someone. Scope in (right-click) to be accurate.",
+		-- Starter: 3 body shots, or a headshot and one more. Shoots wide
+		-- without the scope, and the scope takes a moment to come up.
+		Damage = 72, HeadshotMultiplier = 2.3, Cooldown = 1.6, Automatic = false,
+		Range = 700, Spread = 0.07, Zoom = true, ScopeSpeed = 8, MagSize = 4, ReloadTime = 2.6,
 		Look = { Shape = "Block", Size = Vector3.new(0.8, 0.8, 4.5), Color = Color3.fromRGB(230, 180, 110), Accent = Color3.fromRGB(180, 70, 50) },
 		ProjectileColor = Color3.fromRGB(255, 220, 60),
 		Sound = "rbxasset://sounds/Rocket shot.wav",
@@ -295,7 +300,7 @@ WeaponConfig.Weapons = {
 		Price = 450,
 		Description = "A quick-firing marksman churro of cinnamon sugar. Right-click for the scope.",
 		Damage = 55, HeadshotMultiplier = 1.8, Cooldown = 0.42, Automatic = false,
-		Range = 600, Spread = 0.004, Zoom = true, MagSize = 8, ReloadTime = 2.2,
+		Range = 600, Spread = 0.045, Zoom = true, ScopeSpeed = 11, MagSize = 8, ReloadTime = 2.2,
 		Look = { Shape = "Block", Size = Vector3.new(0.6, 0.6, 4), Color = Color3.fromRGB(200, 130, 60), Accent = Color3.fromRGB(240, 200, 150) },
 		ProjectileColor = Color3.fromRGB(240, 200, 150),
 		Sound = "rbxasset://sounds/Rocket shot.wav",
@@ -306,7 +311,7 @@ WeaponConfig.Weapons = {
 		Price = 650,
 		Description = "A heavy skewer shot. Slow, but one body shot plus any hit finishes someone.",
 		Damage = 130, HeadshotMultiplier = 2, Cooldown = 1.8, Automatic = false,
-		Range = 800, Spread = 0, Zoom = true, MagSize = 3, ReloadTime = 2.8,
+		Range = 800, Spread = 0.08, Zoom = true, ScopeSpeed = 7, MagSize = 3, ReloadTime = 2.8,
 		Look = { Shape = "Block", Size = Vector3.new(0.5, 0.5, 4.5), Color = Color3.fromRGB(150, 90, 60), Accent = Color3.fromRGB(80, 160, 60) },
 		ProjectileColor = Color3.fromRGB(255, 160, 60),
 		Sound = "rbxasset://sounds/Rocket shot.wav",
@@ -645,7 +650,7 @@ WeaponConfig.AimByClass = {
 	["Assault Rifle"] = { Fov = 55, Spread = 0.45 },
 	["SMG"] = { Fov = 62, Spread = 0.6 },
 	["LMG"] = { Fov = 58, Spread = 0.55 },
-	["Sniper Rifle"] = { Fov = 30, Spread = 1 },
+	["Sniper Rifle"] = { Fov = 30, Spread = 0.04 }, -- wild from the hip, dead on through the scope
 	["Shotgun"] = { Fov = 68, Spread = 0.8 },
 	["Rocket Launcher"] = { Fov = 60, Spread = 1 },
 	["Pistol"] = { Fov = 64, Spread = 0.5 },

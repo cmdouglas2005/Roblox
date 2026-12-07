@@ -418,7 +418,9 @@ local function think(model: Model, info: BotInfo)
 				local aimPoint = aimPart.Position
 					+ targetRoot.AssemblyLinearVelocity * (distance / 400) * skill
 					+ Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2 * miss
-				local fired = CombatService.fire(attacker, tool, aimPoint)
+				-- Bots with snipers always use the scope
+				local weapon = WeaponConfig.Weapons[tool.Name]
+				local fired = CombatService.fire(attacker, tool, aimPoint, nil, weapon ~= nil and weapon.Zoom == true)
 				if not fired and (tool:GetAttribute("Ammo") or 1) <= 0 then
 					CombatService.reload(tool)
 				end

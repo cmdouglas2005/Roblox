@@ -561,6 +561,8 @@ local function update(dt: number)
 	-- Aiming down sights: bring the weapon up (the scope covers the screen
 	-- once a sniper is all the way up)
 	aimSpring.Target = Vector3.new(if FpsState.aiming and aimHold then 1 else 0, 0, 0)
+	-- Scopes take a moment to come up (ScopeSpeed: lower = slower)
+	aimSpring.Speed = if currentStats and currentStats.Zoom then (currentStats.ScopeSpeed or 10) else 18
 	aimSpring:update(dt)
 	local aim = math.clamp(aimSpring.Position.X, 0, 1)
 	FpsState.aimAmount = if FpsState.aiming then aim else 0

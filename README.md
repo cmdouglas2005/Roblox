@@ -128,6 +128,10 @@ Weapons in this batch:
 | Melee | Baguette (starter), Pizza Cutter |
 | Ability (free) | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
 
+Snipers shoot wide from the hip. Hold right-click and wait for the scope to
+come all the way up for a dead-on shot. The starter Footlong Hot Dog takes 3
+body shots, or a headshot plus one more hit.
+
 LMGs and rocket launchers are held in both hands even though they're
 Secondaries. If you had one equipped as a Primary before, your Primary went
 back to the starter.
