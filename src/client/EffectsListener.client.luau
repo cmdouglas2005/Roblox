@@ -1,5 +1,5 @@
 -- EffectsListener: draws the effects the server asks for: other players'
--- shots, explosions, flying food and splats (see ClientVfx).
+-- shots, thrown food, explosions, flying food and splats (see ClientVfx).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,6 +8,8 @@ local effect = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Effect") 
 
 local handlers: { [string]: (...any) -> () } = {
 	tracer = ClientVfx.tracer :: any,
+	shot = ClientVfx.shot :: any,
+	thrown = ClientVfx.thrown :: any,
 	muzzleFlash = ClientVfx.muzzleFlash :: any,
 	impact = ClientVfx.impact :: any,
 	splat = ClientVfx.splat :: any,

@@ -82,6 +82,9 @@ function Crosshairs.styleFor(stats: any, choice: string?): string
 	if stats.Kind == "melee" then
 		return "Slashes"
 	end
+	if stats.Kind == "thrown" and not stats.Zoom then
+		return "Chevron" -- thrown food drops, so show the drop marks
+	end
 	return Crosshairs.ByClass[stats.Class or ""] or "Cross"
 end
 

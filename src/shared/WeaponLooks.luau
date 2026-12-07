@@ -11,13 +11,18 @@
 --   Disc(size, position, color)        a cylinder standing up: size = (width, height, width)
 --   Rod(size, position, color)         a cylinder lying forward: size = (width, width, length)
 --   Pill(size, position, color)        a rod with round ends: size = (width, width, length)
--- Optional last argument: { Rot = Vector3 (degrees), Mat = material, Alpha = transparency }
+-- Optional last argument: { Rot = Vector3 (degrees), Mat = material, Alpha = transparency,
+--   Squeeze = true (squishes when you fire, like a squeeze bottle),
+--   Spin = true (spins around SpinCenter, like a pizza on your finger) }
 --
 -- Each look can also set:
---   Muzzle   where shots come out (relative to the grip)
---   Support  where the left hand holds it (leave out for one-handed)
---   Hold     where it sits on your screen in first person (a CFrame, camera-relative:
---            right, up, and negative = in front of you)
+--   Muzzle      where shots come out (relative to the grip)
+--   Support     where the left hand holds it (leave out for one-handed)
+--   Hold        where it sits on your screen in first person (a CFrame, camera-relative:
+--               right, up, and negative = in front of you)
+--   Hand        "Left" = you hold it in your left hand and your right hand
+--               throws from it (fries, nuggets). The grip is then your left hand.
+--   SpinCenter  the point the Spin parts turn around (relative to the grip)
 --
 -- YOUR OWN MODELS (made in Studio, by Ropilot, in Blender, or from the
 -- Creator Store): put a Model named exactly like the weapon, for example
@@ -47,7 +52,17 @@ end
 local function shape(kind: string)
 	return function(size: Vector3, position: Vector3, color: Color3, options: { [string]: any }?)
 		local o = options or {}
-		return { Kind = kind, Size = size, Pos = position, Color = color, Rot = o.Rot, Mat = o.Mat, Alpha = o.Alpha }
+		return {
+			Kind = kind,
+			Size = size,
+			Pos = position,
+			Color = color,
+			Rot = o.Rot,
+			Mat = o.Mat,
+			Alpha = o.Alpha,
+			Squeeze = o.Squeeze,
+			Spin = o.Spin,
+		}
 	end
 end
 local Block = shape("Block")
@@ -84,29 +99,37 @@ WeaponLooks.Models = {
 		},
 	},
 	["Ketchup Bottle"] = {
-		Muzzle = V(0, 0.75, -2.35),
-		Support = V(0, 0.4, -1.2),
+		-- A squeeze bottle in your fist, nozzle forward: squeeze it to squirt
+		Hold = CFrame.new(1.0, -1.1, -1.75) * CFrame.Angles(math.rad(3), math.rad(14), math.rad(-4)),
+		Muzzle = V(-0.32, 0.18, -2.3),
+		Support = V(-0.32, -0.32, -0.95),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(150, 20, 20)),
-			Pill(V(0.8, 0.8, 2.0), V(0, 0.75, -0.65), c(210, 25, 25)),
-			Rod(V(0.82, 0.82, 0.6), V(0, 0.75, -0.55), c(250, 250, 245)),
-			Rod(V(0.5, 0.5, 0.35), V(0, 0.75, -1.75), c(250, 250, 245)),
-			Rod(V(0.18, 0.18, 0.5), V(0, 0.75, -2.1), c(250, 250, 245)),
-			Block(V(0.35, 0.6, 0.25), V(0, 0.15, -0.9), c(220, 40, 40)),
+			Rod(V(0.95, 0.95, 1.9), V(-0.32, 0.18, -0.35), c(205, 22, 22), { Squeeze = true }),
+			Rod(V(0.97, 0.97, 0.7), V(-0.32, 0.18, -0.2), c(250, 240, 220), { Squeeze = true }),
+			Ball(V(0.95, 0.95, 0.5), V(-0.32, 0.18, -1.3), c(205, 22, 22), { Squeeze = true }),
+			Rod(V(0.62, 0.62, 0.3), V(-0.32, 0.18, -1.55), c(250, 250, 245)),
+			Rod(V(0.36, 0.36, 0.25), V(-0.32, 0.18, -1.8), c(250, 250, 245)),
+			Rod(V(0.18, 0.18, 0.35), V(-0.32, 0.18, -2.05), c(250, 250, 245)),
+			Ball(V(0.13, 0.13, 0.13), V(-0.32, 0.13, -2.24), c(205, 22, 22)),
 		},
 	},
 	["Boba Tea"] = {
-		Muzzle = V(0, 0.85, -2.6),
-		Support = V(0, 0.35, -1.0),
+		-- Milk tea with tapioca pearls: squeeze the cup and they shoot out of
+		-- the straw
+		Hold = CFrame.new(1.0, -1.25, -1.7) * CFrame.Angles(math.rad(-8), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.3, 2.54, -1.62),
+		Support = V(-0.75, 0.1, -0.5),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(130, 95, 70)),
-			Rod(V(0.95, 0.95, 1.5), V(0, 0.85, -0.6), c(215, 175, 130), { Alpha = 0.15 }),
-			Ball(V(0.26, 0.26, 0.26), V(0.2, 0.55, -0.2), c(45, 30, 30)),
-			Ball(V(0.26, 0.26, 0.26), V(-0.2, 0.55, -0.45), c(45, 30, 30)),
-			Ball(V(0.26, 0.26, 0.26), V(0.15, 0.6, -0.8), c(45, 30, 30)),
-			Ball(V(0.26, 0.26, 0.26), V(-0.15, 0.62, -1.0), c(45, 30, 30)),
-			Rod(V(1.0, 1.0, 0.12), V(0, 0.85, -1.4), c(240, 240, 245)),
-			Rod(V(0.22, 0.22, 1.1), V(0, 0.85, -1.95), c(255, 130, 180)),
+			Disc(V(1.05, 1.7, 1.05), V(-0.3, 0.45, -0.35), c(225, 190, 150), { Alpha = 0.25, Squeeze = true }),
+			Ball(V(0.26, 0.26, 0.26), V(-0.05, -0.2, -0.2), c(45, 28, 25)),
+			Ball(V(0.26, 0.26, 0.26), V(-0.52, -0.2, -0.25), c(45, 28, 25)),
+			Ball(V(0.26, 0.26, 0.26), V(-0.25, -0.2, -0.62), c(45, 28, 25)),
+			Ball(V(0.26, 0.26, 0.26), V(-0.45, -0.05, -0.52), c(45, 28, 25)),
+			Ball(V(0.26, 0.26, 0.26), V(-0.08, -0.02, -0.5), c(45, 28, 25)),
+			Ball(V(0.26, 0.26, 0.26), V(-0.3, -0.18, -0.05), c(45, 28, 25)),
+			Ball(V(1.08, 0.32, 1.08), V(-0.3, 1.3, -0.35), c(245, 245, 250), { Alpha = 0.35 }),
+			Disc(V(1.12, 0.08, 1.12), V(-0.3, 1.3, -0.35), c(245, 245, 250)),
+			Rod(V(0.27, 0.27, 2.4), V(-0.3, 1.52, -0.99), c(255, 120, 175), { Rot = V(58, 0, 0) }),
 		},
 	},
 	["Bucket of Chicken"] = {
@@ -230,31 +253,39 @@ WeaponLooks.Models = {
 		},
 	},
 	["French Fry Carton"] = {
-		Muzzle = V(0, 0.85, -2.1),
-		Support = V(0, 0.3, -0.9),
+		-- The carton is in your left hand: your right hand pulls out fries and
+		-- throws them like knives
+		Hand = "Left",
+		Hold = CFrame.new(-0.95, -1.15, -1.75) * CFrame.Angles(0, math.rad(-15), math.rad(-8)),
+		Muzzle = V(0, 1.6, -0.2),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(180, 30, 30)),
-			Block(V(0.95, 1.0, 0.9), V(0, 0.75, -0.55), c(215, 35, 35)),
-			Block(V(0.97, 0.14, 0.92), V(0, 0.55, -0.55), c(250, 250, 250)),
-			Block(V(0.15, 0.15, 1.3), V(0.22, 0.95, -1.3), c(255, 210, 80), { Rot = V(4, -5, 0) }),
-			Block(V(0.15, 0.15, 1.4), V(-0.16, 1.0, -1.35), c(250, 200, 70), { Rot = V(-3, 6, 0) }),
-			Block(V(0.15, 0.15, 1.5), V(0.02, 0.82, -1.45), c(255, 215, 90)),
-			Block(V(0.15, 0.15, 1.2), V(0.28, 0.68, -1.25), c(250, 205, 75), { Rot = V(0, -8, 0) }),
-			Block(V(0.15, 0.15, 1.3), V(-0.27, 0.72, -1.3), c(255, 210, 85), { Rot = V(0, 8, 0) }),
-			Block(V(0.15, 0.15, 1.1), V(0.05, 1.12, -1.2), c(255, 220, 95), { Rot = V(6, 0, 0) }),
+			Block(V(1.0, 1.15, 0.6), V(0, 0.5, -0.05), c(215, 35, 35)),
+			Block(V(1.02, 0.14, 0.62), V(0, 0.78, -0.05), c(255, 200, 40)),
+			Block(V(0.14, 1.0, 0.14), V(-0.35, 1.10, -0.15), c(255, 210, 80), { Rot = V(6, 0, 10) }),
+			Block(V(0.14, 1.0, 0.14), V(-0.17, 1.20, 0.05), c(250, 200, 70), { Rot = V(-5, 0, 4) }),
+			Block(V(0.14, 1.0, 0.14), V(0.0, 1.27, -0.2), c(255, 220, 95), { Rot = V(4, 0, -2) }),
+			Block(V(0.14, 1.0, 0.14), V(0.18, 1.15, 0.08), c(255, 210, 80), { Rot = V(-6, 0, -6) }),
+			Block(V(0.14, 1.0, 0.14), V(0.36, 1.05, -0.12), c(250, 205, 75), { Rot = V(5, 0, -12) }),
+			Block(V(0.14, 1.0, 0.14), V(-0.05, 1.03, 0.12), c(255, 210, 80), { Rot = V(-8, 0, 0) }),
+			Block(V(0.14, 1.0, 0.14), V(0.25, 1.23, -0.25), c(255, 215, 90), { Rot = V(8, 0, -4) }),
+			Block(V(0.14, 1.0, 0.14), V(-0.28, 1.13, 0.12), c(250, 200, 70), { Rot = V(-4, 0, 8) }),
 		},
 	},
 	["Chicken Nugget Box"] = {
-		Muzzle = V(0, 0.75, -2.1),
-		Support = V(0, 0.3, -1.0),
+		-- The open box is in your left hand: your right hand throws nuggets
+		-- like rocks
+		Hand = "Left",
+		Hold = CFrame.new(-0.95, -1.2, -1.75) * CFrame.Angles(0, math.rad(-15), math.rad(-6)),
+		Muzzle = V(0, 1.2, -0.3),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(200, 150, 40)),
-			Block(V(1.0, 0.75, 1.3), V(0, 0.68, -0.65), c(245, 195, 60)),
-			Block(V(1.02, 0.2, 1.32), V(0, 1.18, -0.65), c(230, 175, 45)),
-			Ball(V(0.42, 0.3, 0.36), V(0.2, 1.0, -1.25), c(215, 150, 60)),
-			Ball(V(0.4, 0.28, 0.34), V(-0.22, 0.98, -1.2), c(205, 140, 55)),
-			Block(V(1.02, 0.1, 0.3), V(0, 0.7, -0.05), c(220, 40, 40)),
-			Pill(V(0.32, 0.32, 0.8), V(0, 0.75, -1.65), c(210, 145, 60)),
+			Block(V(1.15, 0.65, 0.85), V(0, 0.3, -0.1), c(245, 195, 60)),
+			Block(V(1.17, 0.12, 0.87), V(0, 0.42, -0.1), c(215, 45, 35)),
+			Block(V(1.15, 0.7, 0.06), V(0, 0.95, -0.65), c(240, 185, 50), { Rot = V(-20, 0, 0) }),
+			Ball(V(0.46, 0.32, 0.4), V(-0.3, 0.66, 0.08), c(215, 150, 60)),
+			Ball(V(0.46, 0.32, 0.4), V(0.05, 0.7, -0.15), c(205, 140, 55), { Rot = V(0, 30, 10) }),
+			Ball(V(0.46, 0.32, 0.4), V(0.32, 0.66, 0.1), c(220, 155, 65), { Rot = V(0, -20, -8) }),
+			Ball(V(0.46, 0.32, 0.4), V(-0.12, 0.72, -0.38), c(210, 145, 58)),
+			Ball(V(0.46, 0.32, 0.4), V(0.3, 0.7, -0.32), c(205, 140, 55), { Rot = V(0, 50, 0) }),
 		},
 	},
 	["Hard-Shell Taco"] = {
@@ -794,6 +825,8 @@ local function customLook(weaponName: string)
 		Muzzle = muzzle,
 		Support = if supportAttachment then grip:PointToObjectSpace(supportAttachment.WorldPosition) else (base and base.Support),
 		Hold = if typeof(hold) == "CFrame" then hold else (base and base.Hold),
+		Hand = source:GetAttribute("Hand") or (base and base.Hand),
+		SpinCenter = base and base.SpinCenter,
 	}
 	customCache[weaponName] = look
 	return look
@@ -866,6 +899,12 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 	local function add(partSpec, name: string, position: Vector3, rotation: CFrame)
 		local part = newPart(partSpec, name)
 		local extra = applyShape(part, partSpec)
+		if partSpec.Squeeze then
+			part:SetAttribute("Squeeze", true)
+		end
+		if partSpec.Spin then
+			part:SetAttribute("Spin", true)
+		end
 		local cf = CFrame.new(position) * rotation * extra
 		part.CFrame = cf
 		part.Anchored = anchored
@@ -882,8 +921,19 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 			-- A rod with a ball on each end
 			local d = partSpec.Size.X
 			local length = math.max(partSpec.Size.Z - d, 0.05)
-			local body = { Kind = "Rod", Size = Vector3.new(d, d, length), Color = partSpec.Color, Mat = partSpec.Mat, Alpha = partSpec.Alpha }
-			local cap = { Kind = "Ball", Size = Vector3.new(d, d, d), Color = partSpec.Color, Mat = partSpec.Mat, Alpha = partSpec.Alpha }
+			local function piece(kind: string, size: Vector3)
+				return {
+					Kind = kind,
+					Size = size,
+					Color = partSpec.Color,
+					Mat = partSpec.Mat,
+					Alpha = partSpec.Alpha,
+					Squeeze = partSpec.Squeeze,
+					Spin = partSpec.Spin,
+				}
+			end
+			local body = piece("Rod", Vector3.new(d, d, length))
+			local cap = piece("Ball", Vector3.new(d, d, d))
 			local part = add(body, name, partSpec.Pos, rotation)
 			add(cap, "Part", (CFrame.new(partSpec.Pos) * rotation * CFrame.new(0, 0, length / 2)).Position, rotation)
 			add(cap, "Part", (CFrame.new(partSpec.Pos) * rotation * CFrame.new(0, 0, -length / 2)).Position, rotation)

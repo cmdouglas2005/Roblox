@@ -1,5 +1,6 @@
--- ClientVfx: draws effects on your own screen: tracers, muzzle flashes,
--- food splats, explosions, flying food and damage numbers.
+-- ClientVfx: draws effects on your own screen: shots of food and sauce,
+-- muzzle flashes, food splats, explosions, thrown and flying food and
+-- damage numbers.
 -- The server tells every computer what to draw (see server/Vfx), and your
 -- own shots are drawn the instant you click.
 
@@ -12,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local WeaponLooks = require(Shared:WaitForChild("WeaponLooks"))
+local WeaponUse = require(Shared:WaitForChild("WeaponUse"))
 local CameraFx = require(script.Parent:WaitForChild("CameraFx"))
 
 local ClientVfx = {}
@@ -107,6 +109,345 @@ function ClientVfx.tracer(from: Vector3, to: Vector3, color: Color3, width: numb
 	tween(part, 0.12, { Transparency = 1, Size = Vector3.new(w * 0.2, w * 0.2, distance) })
 	Debris:AddItem(part, 0.15)
 end
+
+---------------------------------------------------------------- Food shots
+
+-- Shots you can see fly: squirts of sauce and pieces of food (see
+-- shared/WeaponUse). They go from the weapon to where the shot landed (sauce
+-- droops a little on the way). One loop moves them all.
+type FlyingShot = {
+	Parts: { BasePart },
+	Offsets: { CFrame },
+	From: Vector3,
+	To: Vector3,
+	Start: number,
+	Time: number,
+	Droop: number,
+	Spin: string,
+	SpinSpeed: number,
+	Turn: CFrame,
+}
+local liveShots: { FlyingShot } = {}
+local shotParts = 0
+local MAX_SHOT_PARTS = 300 -- never more flying pieces than this at once
+
+-- A streak that follows a moving part (it faces the camera)
+local function addTrail(part: BasePart, width: number, color: Color3, lifetime: number, transparency: number)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, width / 2, 0)
+	a0.Parent = part
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -width / 2, 0)
+	a1.Parent = part
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.FaceCamera = true
+	trail.Color = ColorSequence.new(color)
+	trail.Lifetime = lifetime
+	trail.MinLength = 0
+	trail.LightInfluence = 0.6
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, transparency), NumberSequenceKeypoint.new(1, 1) })
+	trail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.35) })
+	trail.Parent = part
+end
+
+local function randomTurn(): CFrame
+	return CFrame.Angles(math.random() * 6.28, math.random() * 6.28, math.random() * 6.28)
+end
+
+-- Draw one shot of a weapon, from its tip to where it landed
+function ClientVfx.shot(weaponName: string, from: Vector3, to: Vector3)
+	local distance = (to - from).Magnitude
+	if distance < 0.5 then
+		return
+	end
+	local shot = WeaponUse.get(weaponName).Shot
+	if not shot then
+		local stats = WeaponConfig.getStats(weaponName, 1)
+		ClientVfx.tracer(from, to, (stats and stats.ProjectileColor) or Color3.new(1, 1, 1), if stats and stats.Pellets then 0.06 else 0.1)
+		return
+	end
+	if shotParts > MAX_SHOT_PARTS then
+		return
+	end
+	local now = os.clock()
+	if shot.Style == "Stream" then
+		-- A blob of sauce with a streak behind it. Fired fast, the streaks
+		-- join into one stream.
+		local width = shot.Width or 0.2
+		local blob = newPart(Vector3.one * width * 1.2, CFrame.new(from), shot.Color, Enum.Material.SmoothPlastic)
+		blob.Shape = Enum.PartType.Ball
+		addTrail(blob, width, shot.Color, 0.1, 0)
+		shotParts += 1
+		table.insert(liveShots, {
+			Parts = { blob },
+			Offsets = { CFrame.identity },
+			From = from,
+			To = to,
+			Start = now,
+			Time = math.clamp(distance / 380, 0.03, 0.13),
+			Droop = math.min(distance * 0.02, 1.6),
+			Spin = "None",
+			SpinSpeed = 0,
+			Turn = CFrame.identity,
+		})
+		return
+	end
+	-- Pieces of food
+	local count = shot.Count or 1
+	local travel = math.clamp(distance / 450, 0.03, 0.13)
+	local direction = (to - from).Unit
+	local side = direction:Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+	local up = side:Cross(direction)
+	for i = 1, count do
+		local parts, offsets = WeaponUse.buildPiece(shot)
+		for _, part in parts do
+			part.CFrame = CFrame.new(from)
+			part.Parent = folder
+		end
+		shotParts += #parts
+		local first = parts[1]
+		addTrail(first, math.max(shot.Size.Y, shot.Size.Z, 0.12) * 0.6, first.Color:Lerp(Color3.new(1, 1, 1), 0.35), 0.06, 0.45)
+		-- Several pieces (salt, rice) spread out a little
+		local jitter = if count > 1 then (side * (math.random() - 0.5) + up * (math.random() - 0.5)) * 0.6 else Vector3.zero
+		local tumbles = shot.Shape == "Ball" or shot.Shape == "Chunk" or shot.Shape == "Grain"
+		table.insert(liveShots, {
+			Parts = parts,
+			Offsets = offsets,
+			From = from + jitter * 0.2,
+			To = to + jitter,
+			Start = now + (i - 1) * 0.008,
+			Time = travel,
+			Droop = 0,
+			Spin = shot.Spin or "None",
+			SpinSpeed = 20 + math.random() * 14,
+			Turn = if tumbles then randomTurn() else CFrame.identity,
+		})
+	end
+end
+
+---------------------------------------------------------------- Thrown food
+
+-- Fries, nuggets and kebabs thrown by hand (Kind "thrown" in WeaponConfig).
+-- Every computer flies its own copy along the same path the server checks.
+-- Fries and kebabs stick where they land, even in people. Nuggets bounce.
+type Thrown = {
+	Parts: { BasePart },
+	Offsets: { CFrame },
+	Position: Vector3,
+	Velocity: Vector3,
+	Gravity: Vector3,
+	Age: number,
+	Lifetime: number,
+	Spin: string,
+	SpinAngle: number,
+	Stick: boolean,
+	Bounces: number,
+	Thrower: Model?,
+	HandOffset: Vector3,
+	Turn: CFrame,
+	Radius: number,
+}
+local thrownPieces: { Thrown } = {}
+local thrownParams = RaycastParams.new()
+thrownParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function fadeAway(parts: { BasePart }, after: number)
+	task.delay(after, function()
+		for _, part in parts do
+			if part.Parent then
+				tween(part, 0.6, { Transparency = 1 })
+				Debris:AddItem(part, 0.7)
+			end
+		end
+	end)
+end
+
+-- start, velocity: the real path (from the thrower's eyes). handStart: where
+-- your own hand is on your screen, so your throw comes out of your hand and
+-- then joins the real path.
+function ClientVfx.thrown(weaponName: string, start: Vector3, velocity: Vector3, thrower: Model?, handStart: Vector3?)
+	local stats = WeaponConfig.getStats(weaponName, 1)
+	local use = WeaponUse.get(weaponName)
+	local shot = use.Shot
+	if not stats or not shot then
+		return
+	end
+	local parts, offsets = WeaponUse.buildPiece(shot)
+	for _, part in parts do
+		part.CFrame = CFrame.new(start)
+		part.Parent = folder
+	end
+	local first = parts[1]
+	addTrail(first, math.max(shot.Size.X, shot.Size.Y) * 0.7, first.Color:Lerp(Color3.new(1, 1, 1), 0.4), 0.08, 0.55)
+	table.insert(thrownPieces, {
+		Parts = parts,
+		Offsets = offsets,
+		Position = start,
+		Velocity = velocity,
+		Gravity = Vector3.new(0, -workspace.Gravity * (stats.GravityScale or 1), 0),
+		Age = 0,
+		Lifetime = stats.Lifetime or 2,
+		Spin = shot.Spin or "None",
+		SpinAngle = math.random() * 6.28,
+		Stick = use.Stick == true,
+		Bounces = use.Bounce or 0,
+		Thrower = thrower,
+		HandOffset = if handStart then handStart - start else Vector3.zero,
+		Turn = if shot.Shape == "Ball" or shot.Shape == "Chunk" then randomTurn() else CFrame.identity,
+		Radius = stats.ProjectileRadius or 0.3, -- the same ball the server checks with
+	})
+end
+
+local function characterOf(part: Instance): Model?
+	local model = part:FindFirstAncestorOfClass("Model")
+	while model do
+		if model:FindFirstChildOfClass("Humanoid") then
+			return model
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return nil
+end
+
+-- A thrown piece landed: stick in (fries, kebabs) or bounce (nuggets)
+local function landThrown(piece: Thrown, result: RaycastResult): boolean
+	local hitCharacter = characterOf(result.Instance)
+	local speed = piece.Velocity.Magnitude
+	if piece.Stick then
+		-- Point it the way it was flying, sunk in a little
+		local direction = if speed > 0.1 then piece.Velocity / speed else Vector3.zAxis
+		local length = 0
+		for _, part in piece.Parts do
+			length = math.max(length, part.Size.Z)
+		end
+		local position = result.Position + direction * (length * 0.3)
+		local cf = CFrame.lookAt(position - direction * (length / 2), position + direction)
+		for k, part in piece.Parts do
+			part.CFrame = cf * piece.Offsets[k]
+		end
+		if hitCharacter then
+			-- Stuck in someone: it moves with them
+			local hitPart = result.Instance :: BasePart
+			for _, part in piece.Parts do
+				part.Anchored = false
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = hitPart
+				weld.Part1 = part
+				weld.Parent = part
+			end
+			fadeAway(piece.Parts, 2)
+		else
+			fadeAway(piece.Parts, 4)
+			burst(result.Position, piece.Parts[1].Color, 4, 8, 0.25)
+		end
+		ClientVfx.sound("rbxasset://sounds/paintball.wav", result.Position, 0.35, 0.55)
+		return true
+	end
+	-- Bounce off, a bit slower each time
+	if piece.Bounces > 0 and speed > 8 then
+		piece.Bounces -= 1
+		local normal = result.Normal
+		piece.Velocity = (piece.Velocity - 2 * piece.Velocity:Dot(normal) * normal) * 0.45
+		piece.Position = result.Position + normal * 0.25
+		ClientVfx.sound("rbxasset://sounds/paintball.wav", result.Position, 0.3, if hitCharacter then 0.5 else 0.75)
+		return false
+	end
+	-- Done bouncing: it rests where it landed for a moment
+	for k, part in piece.Parts do
+		part.CFrame = CFrame.new(result.Position + result.Normal * 0.2) * piece.Turn * piece.Offsets[k]
+	end
+	fadeAway(piece.Parts, 1.2)
+	return true
+end
+
+RunService.RenderStepped:Connect(function(dt: number)
+	local now = os.clock()
+	-- Shots
+	local moveParts: { BasePart } = {}
+	local moveTo: { CFrame } = {}
+	for i = #liveShots, 1, -1 do
+		local s = liveShots[i]
+		local t = (now - s.Start) / s.Time
+		if t >= 1 then
+			for _, part in s.Parts do
+				part:Destroy()
+			end
+			shotParts -= #s.Parts
+			liveShots[i] = liveShots[#liveShots]
+			liveShots[#liveShots] = nil
+		elseif t >= 0 then
+			local position = s.From:Lerp(s.To, t) - Vector3.new(0, s.Droop * 4 * t * (1 - t), 0)
+			local look = CFrame.lookAt(position, position + (s.To - s.From))
+			local angle = (now - s.Start) * s.SpinSpeed
+			local turn = if s.Spin == "Tumble" then CFrame.Angles(angle, 0, 0)
+				elseif s.Spin == "Flat" then CFrame.Angles(0, angle, 0)
+				else CFrame.identity
+			local cf = look * turn * s.Turn
+			for k, part in s.Parts do
+				table.insert(moveParts, part)
+				table.insert(moveTo, cf * s.Offsets[k])
+			end
+		end
+	end
+
+	-- Thrown food
+	dt = math.min(dt, 0.1)
+	for i = #thrownPieces, 1, -1 do
+		local piece = thrownPieces[i]
+		local finished = false
+		piece.Age += dt
+		if piece.Age > piece.Lifetime + 0.5 then
+			for _, part in piece.Parts do
+				part:Destroy()
+			end
+			finished = true
+		else
+			local ignore: { Instance } = { folder }
+			local serverEffects = workspace:FindFirstChild("Effects")
+			if serverEffects then
+				table.insert(ignore, serverEffects)
+			end
+			if piece.Thrower then
+				table.insert(ignore, piece.Thrower)
+			end
+			thrownParams.FilterDescendantsInstances = ignore
+			local step = piece.Velocity * dt
+			local result = workspace:Spherecast(piece.Position, piece.Radius, step, thrownParams)
+			if result then
+				finished = landThrown(piece, result)
+			else
+				piece.Position += step
+				piece.Velocity += piece.Gravity * dt
+			end
+			if not finished then
+				-- Your own throw starts at your hand, then joins the real path
+				local blend = math.max(0, 1 - piece.Age / 0.15)
+				local position = piece.Position + piece.HandOffset * blend
+				local velocity = piece.Velocity
+				local look = if velocity.Magnitude > 0.1 then CFrame.lookAt(position, position + velocity) else CFrame.new(position)
+				piece.SpinAngle += dt * (if piece.Stick then 24 else 13)
+				local turn = if piece.Spin == "Tumble" then CFrame.Angles(-piece.SpinAngle, 0, 0)
+					elseif piece.Spin == "Flat" then CFrame.Angles(0, piece.SpinAngle, 0)
+					else CFrame.identity
+				local cf = look * turn * piece.Turn
+				for k, part in piece.Parts do
+					table.insert(moveParts, part)
+					table.insert(moveTo, cf * piece.Offsets[k])
+				end
+			end
+		end
+		if finished then
+			thrownPieces[i] = thrownPieces[#thrownPieces]
+			thrownPieces[#thrownPieces] = nil
+		end
+	end
+	if #moveParts > 0 then
+		workspace:BulkMoveTo(moveParts, moveTo, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end)
 
 -- A quick flash at the end of the weapon. scale < 1 for your own
 -- (closer to the camera) weapon.
@@ -308,6 +649,19 @@ local function buildProjectile(weaponName: string): (Model?, { [BasePart]: CFram
 	end
 	if stats.Slot == "Throwable" then
 		return WeaponLooks.build(weaponName, true, stats.Look)
+	end
+	-- Rockets with their own flying food (a soda blast, a whole sub...)
+	local shot = WeaponUse.get(weaponName).Shot
+	if shot and shot.Style == "Bits" then
+		local pieceModel = Instance.new("Model")
+		local pieceOffsets: { [BasePart]: CFrame } = {}
+		local parts, offsets = WeaponUse.buildPiece(shot)
+		for k, part in parts do
+			part.Parent = pieceModel
+			pieceOffsets[part] = offsets[k]
+		end
+		pieceModel.PrimaryPart = parts[1]
+		return pieceModel, pieceOffsets
 	end
 	-- Rockets: a little flying version of the food (like a burrito)
 	local size = stats.ProjectileSize or 1.4

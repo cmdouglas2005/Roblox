@@ -132,6 +132,16 @@ Snipers shoot wide from the hip. Hold right-click and wait for the scope to
 come all the way up for a dead-on shot. The starter Footlong Hot Dog takes 3
 body shots, or a headshot plus one more hit.
 
+**Every food is used like the real thing.** You squeeze the Ketchup Bottle
+and it squirts a stream of ketchup. Boba Tea shoots tapioca pearls out of its
+straw. You hold the French Fry Carton or the Chicken Nugget Box in your left
+hand and throw with your right: fries fly like throwing knives and stick in
+walls (and people), nuggets are thrown like rocks and bounce. The Shish Kebab
+is thrown like a spear. Thrown food takes a moment to get there and drops a
+little, so lead moving targets. Every other weapon now shoots its own food
+too (pickles, pepperonis, popcorn, chips, salt, sauces) instead of a tracer.
+How each one is used is in `src/shared/WeaponUse.luau`.
+
 LMGs and rocket launchers are held in both hands even though they're
 Secondaries. If you had one equipped as a Primary before, your Primary went
 back to the starter.
@@ -168,7 +178,7 @@ Your own traps never catch you (even after you respawn), and your own
 grenades and rockets never hurt you (they still push you). In Team Deathmatch
 your teammates' shots, grenades and traps don't hurt you either.
 
-**How it looks and feels:** bright, colorful lighting with glowing tracers,
+**How it looks and feels:** bright, colorful lighting, flying food and sauce,
 cartoon outlines around every fighter, and your own arms (in dark chef
 sleeves) holding the food in first person. Weapons sway when you turn, bob when you
 run, kick when you fire, tip down when you reload, and tilt when you slide.

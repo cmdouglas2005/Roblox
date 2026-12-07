@@ -36,6 +36,18 @@ function Vfx.tracer(except: Player?, from: Vector3, to: Vector3, color: Color3, 
 	send(except, "tracer", from, to, color, width)
 end
 
+-- A shot of food or sauce flying from a weapon to where it hit (each
+-- weapon's look is in shared/WeaponUse)
+function Vfx.shot(except: Player?, weaponName: string, from: Vector3, to: Vector3)
+	send(except, "shot", weaponName, from, to)
+end
+
+-- Food thrown by hand (fries, nuggets, kebabs): each computer flies its own
+-- copy, and doesn't let it hit the thrower
+function Vfx.thrown(except: Player?, weaponName: string, start: Vector3, velocity: Vector3, thrower: Model)
+	send(except, "thrown", weaponName, start, velocity, thrower)
+end
+
 function Vfx.muzzleFlash(except: Player?, position: Vector3, color: Color3)
 	send(except, "muzzleFlash", position, color)
 end

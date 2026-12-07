@@ -13,6 +13,10 @@
 --   Kind      how it works:
 --               "hitscan"    hits instantly where you aim (guns)
 --               "projectile" flies through the air and explodes (rockets, grenades)
+--               "thrown"     thrown by hand: flies with a little drop and hurts
+--                            whoever it hits directly (fries, nuggets, kebab).
+--                            Speed, GravityScale (drop), Lifetime and
+--                            ProjectileRadius (how close counts as a hit)
 --               "melee"      a close-range swing
 --               "trap"       placed on the floor, goes off when an enemy walks near
 --   Price     cost in the store (0 = a starter: everyone owns it from the start)
@@ -26,6 +30,9 @@
 --
 -- Balance: players have GameConfig.MaxHealth health (200). To make every
 -- weapon stronger or weaker at once, change GameConfig.DamageMultiplier.
+--
+-- How each weapon is used (the hand move, what flies out) is in
+-- shared/WeaponUse.luau.
 --
 -- To add a weapon: copy a block with the same Kind, give it a new name,
 -- and change the numbers. It shows up in the store automatically.
@@ -148,18 +155,18 @@ WeaponConfig.Weapons = {
 		Icon = "🍅",
 		Slot = "Primary", Class = "SMG", Faction = "Burger Joint", Kind = "hitscan",
 		Price = 0, -- starter: everyone has it
-		Description = "Rapid condiment bursts.",
+		Description = "Squeeze the bottle for a non-stop stream of ketchup.",
 		Damage = 12, HeadshotMultiplier = 1.4, Cooldown = 0.075, Automatic = true,
 		Range = 200, Spread = 0.04, FalloffStart = 35, FalloffEnd = 100, FalloffMin = 0.55, MagSize = 35, ReloadTime = 1.6,
 		Look = { Shape = "Block", Size = Vector3.new(0.9, 0.9, 2.2), Color = Color3.fromRGB(200, 20, 20), Accent = Color3.fromRGB(250, 250, 250) },
-		ProjectileColor = Color3.fromRGB(200, 20, 20),
+		ProjectileColor = Color3.fromRGB(190, 20, 15),
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Boba Tea"] = {
 		Icon = "🧋",
 		Slot = "Primary", Class = "SMG", Faction = "Boba Shop", Kind = "hitscan",
 		Price = 250,
-		Description = "Rapidly fires tapioca pearls.",
+		Description = "Shoots tapioca pearls out of the straw, really fast.",
 		Damage = 11, HeadshotMultiplier = 1.4, Cooldown = 0.065, Automatic = true,
 		Range = 180, Spread = 0.045, FalloffStart = 35, FalloffEnd = 100, FalloffMin = 0.55, MagSize = 40, ReloadTime = 1.7,
 		Look = { Shape = "Cylinder", Size = Vector3.new(2.2, 1.1, 1.1), Color = Color3.fromRGB(220, 190, 150), Accent = Color3.fromRGB(40, 30, 30) },
@@ -228,25 +235,27 @@ WeaponConfig.Weapons = {
 	},
 	["French Fry Carton"] = {
 		Icon = "🍟",
-		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "thrown",
 		Price = 350,
-		Description = "Rapidly launches fries. Deadly up close, weak far away.",
-		Damage = 11, HeadshotMultiplier = 1.4, Cooldown = 0.068, Automatic = true,
-		Range = 180, Spread = 0.045, FalloffStart = 30, FalloffEnd = 90, FalloffMin = 0.5, MagSize = 40, ReloadTime = 1.7,
+		Description = "Throw fries like knives. They spin through the air and stick in walls. They take a moment to get there, so lead your throws.",
+		Damage = 34, HeadshotMultiplier = 1.6, Cooldown = 0.2, Automatic = true,
+		Range = 300, Spread = 0.012, MagSize = 12, ReloadTime = 1.4,
+		Speed = 170, GravityScale = 0.15, Lifetime = 1.6, ProjectileRadius = 0.35,
 		Look = { Shape = "Block", Size = Vector3.new(1, 1.2, 1.4), Color = Color3.fromRGB(220, 40, 40), Accent = Color3.fromRGB(255, 210, 80) },
 		ProjectileColor = Color3.fromRGB(255, 210, 80),
-		Sound = "rbxasset://sounds/paintball.wav",
+		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Chicken Nugget Box"] = {
 		Icon = "🐔",
-		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "thrown",
 		Price = 450,
-		Description = "Fires miniature nuggets. Steadier than the fries.",
-		Damage = 13, HeadshotMultiplier = 1.4, Cooldown = 0.085, Automatic = true,
-		Range = 200, Spread = 0.035, FalloffStart = 35, FalloffEnd = 100, FalloffMin = 0.55, MagSize = 32, ReloadTime = 1.6,
+		Description = "Throw nuggets like rocks. They hit hard, arc down and bounce away. Aim a little high for far targets.",
+		Damage = 48, HeadshotMultiplier = 1.5, Cooldown = 0.34, Automatic = true,
+		Range = 300, Spread = 0.015, MagSize = 8, ReloadTime = 1.5,
+		Speed = 125, GravityScale = 0.45, Lifetime = 2.2, ProjectileRadius = 0.45,
 		Look = { Shape = "Block", Size = Vector3.new(1.1, 0.9, 1.5), Color = Color3.fromRGB(240, 190, 60), Accent = Color3.fromRGB(200, 130, 50) },
 		ProjectileColor = Color3.fromRGB(215, 150, 60),
-		Sound = "rbxasset://sounds/paintball.wav",
+		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Hard-Shell Taco"] = {
 		Icon = "🌮",
@@ -307,14 +316,15 @@ WeaponConfig.Weapons = {
 	},
 	["Shish Kebab"] = {
 		Icon = "🍢",
-		Slot = "Primary", Class = "Sniper Rifle", Faction = "Pretzel Stand", Kind = "hitscan",
+		Slot = "Primary", Class = "Sniper Rifle", Faction = "Pretzel Stand", Kind = "thrown",
 		Price = 650,
-		Description = "A heavy skewer shot. Slow, but one body shot plus any hit finishes someone.",
-		Damage = 130, HeadshotMultiplier = 2, Cooldown = 1.8, Automatic = false,
-		Range = 800, Spread = 0.08, Zoom = true, ScopeSpeed = 7, MagSize = 3, ReloadTime = 2.8,
+		Description = "Throw the skewer like a spear. It flies fast, drops a little and sticks where it lands. One body hit plus any hit finishes someone. Right-click to aim.",
+		Damage = 130, HeadshotMultiplier = 2, Cooldown = 1.5, Automatic = false,
+		Range = 800, Spread = 0.08, Zoom = true, ScopeSpeed = 7, MagSize = 3, ReloadTime = 2.4,
+		Speed = 280, GravityScale = 0.18, Lifetime = 3, ProjectileRadius = 0.35,
 		Look = { Shape = "Block", Size = Vector3.new(0.5, 0.5, 4.5), Color = Color3.fromRGB(150, 90, 60), Accent = Color3.fromRGB(80, 160, 60) },
 		ProjectileColor = Color3.fromRGB(255, 160, 60),
-		Sound = "rbxasset://sounds/Rocket shot.wav",
+		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 
 	---------------------------------------------------------------- Secondary
@@ -718,6 +728,15 @@ function WeaponConfig.shotSpread(stats, aiming: boolean?): number
 		spread *= stats.AimSpread or 1
 	end
 	return spread
+end
+
+-- Thrown food (Kind "thrown") leaves your hand a little in front of your
+-- eyes. The server and every computer use this, so they all fly it the
+-- same way. Returns where it starts and how fast it goes.
+function WeaponConfig.throwStart(stats, origin: Vector3, direction: Vector3): (Vector3, Vector3)
+	local start = origin + direction * 1.5
+	local velocity = direction * (stats.Speed or 150)
+	return start, velocity
 end
 
 -- Weapon names in store order: by slot, then price

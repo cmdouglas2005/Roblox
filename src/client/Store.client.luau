@@ -150,6 +150,9 @@ local function statLine(stats): string
 		local perShot = math.floor(stats.Damage + 0.5)
 		table.insert(parts, "Damage " .. (if stats.Pellets then perShot .. " x" .. stats.Pellets else tostring(perShot)))
 		table.insert(parts, string.format("Fire rate %.1f/s", 1 / stats.Cooldown * (stats.Burst or 1)))
+	elseif stats.Kind == "thrown" then
+		table.insert(parts, "Damage " .. math.floor(stats.Damage + 0.5))
+		table.insert(parts, string.format("Throws %.1f/s", 1 / stats.Cooldown))
 	elseif stats.Kind == "projectile" then
 		table.insert(parts, "Damage " .. math.floor(stats.Damage + 0.5))
 		table.insert(parts, "Splash " .. math.floor(stats.Radius) .. " studs")

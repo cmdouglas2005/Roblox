@@ -66,7 +66,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local style = Crosshairs.styleFor(stats, player:GetAttribute("Setting_Crosshair") :: string?)
 	local color = Crosshairs.colorFor(player:GetAttribute("Setting_CrosshairColor") :: string?)
-	local gun = stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
+	local gun = stats.Kind == "hitscan" or stats.Kind == "thrown" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
 	local gap = if gun then 5 + spreadPixels(WeaponConfig.shotSpread(stats, FpsState.aiming)) + FpsState.bloom * 14 else 8
 	widget.draw(style, color, gap, FpsState.aimAmount >= 0.5)
 end)

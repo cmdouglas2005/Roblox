@@ -31,6 +31,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local WeaponConfig = require(Shared.WeaponConfig)
 local WeaponLooks = require(Shared.WeaponLooks)
+local WeaponUse = require(Shared.WeaponUse)
 local Perks = require(Shared.Perks)
 local StatusEffects = require(script.Parent.StatusEffects)
 local Vfx = require(script.Parent.Vfx)
@@ -246,12 +247,14 @@ local function fireHitscanOnce(attacker: Attacker, tool: Tool, stats, origin: Ve
 	local start = muzzleOf(tool, origin)
 	local except = attacker.Player -- their computer already drew this shot
 
-	Vfx.muzzleFlash(except, start, color)
+	if WeaponUse.get(tool.Name).Flash ~= false then
+		Vfx.muzzleFlash(except, start, color)
+	end
 	for _ = 1, stats.Pellets or 1 do
 		local dir = spreadDirection(origin, direction, stats.Spread or 0, rng)
 		local result = workspace:Raycast(origin, dir * stats.Range, params)
 		local hitPosition = if result then result.Position else origin + dir * stats.Range
-		Vfx.tracer(except, start, hitPosition, color, if stats.Pellets then 0.08 else 0.14)
+		Vfx.shot(except, tool.Name, start, hitPosition)
 		if result then
 			local humanoid = getHumanoid(result.Instance)
 			if humanoid then
@@ -358,6 +361,46 @@ local function fireProjectile(attacker: Attacker, tool: Tool?, stats, origin: Ve
 		end
 		position += step
 		velocity += gravity * dt
+	end)
+end
+
+-- Food thrown by hand (fries like knives, nuggets like rocks, the kebab
+-- like a spear): it flies with a little drop and hurts whoever it hits
+-- directly. Every computer draws its own copy (the thrower's own computer
+-- already did, the moment they clicked).
+local function fireThrown(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3, seed: number)
+	local dir = spreadDirection(origin, direction, stats.Spread or 0, Random.new(seed))
+	local start, velocity = WeaponConfig.throwStart(stats, origin, dir)
+	local position = start
+	local gravity = Vector3.new(0, -workspace.Gravity * (stats.GravityScale or 1), 0)
+	local radius = stats.ProjectileRadius or 0.3
+	local params = rayParamsFor(attacker.Character)
+	Vfx.thrown(attacker.Player, tool.Name, start, velocity, attacker.Character)
+
+	local age = 0
+	local connection
+	connection = RunService.Heartbeat:Connect(function(dt)
+		age += dt
+		local step = velocity * dt
+		-- A ball instead of a thin line, so a near miss still counts
+		local result = workspace:Spherecast(position, radius, step, params)
+		if not result then
+			if age > (stats.Lifetime or 2) then
+				connection:Disconnect()
+			end
+			position += step
+			velocity += gravity * dt
+			return
+		end
+		connection:Disconnect()
+		local humanoid = getHumanoid(result.Instance)
+		if humanoid then
+			local headshot = result.Instance.Name == "Head"
+			local damage = stats.Damage * (if headshot then (stats.HeadshotMultiplier or 1) else 1)
+			dealDamage(attacker, humanoid, damage, tool.Name, headshot, result.Position)
+			applyEffect(attacker, humanoid, stats)
+			Vfx.impact(nil, result.Position, stats.ProjectileColor or Color3.new(1, 1, 1))
+		end
 	end)
 end
 
@@ -535,6 +578,8 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, s
 		task.spawn(fireHitscan, attacker, tool, stats, origin, offset.Unit, seed or math.random(1, 2 ^ 30))
 	elseif stats.Kind == "projectile" then
 		task.spawn(fireProjectile, attacker, tool, stats, origin, offset.Unit)
+	elseif stats.Kind == "thrown" then
+		task.spawn(fireThrown, attacker, tool, stats, origin, offset.Unit, seed or math.random(1, 2 ^ 30))
 	elseif stats.Kind == "melee" then
 		task.spawn(swingMelee, attacker, tool, stats, origin, offset.Unit)
 	elseif stats.Kind == "trap" then

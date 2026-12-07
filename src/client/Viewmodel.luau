@@ -3,7 +3,10 @@
 -- It uses the same model as the weapon itself (shared/WeaponLooks), and
 -- moves it every frame with springs: it sways when you turn, bobs when you
 -- run, kicks when you shoot, tips down when you reload, swings for melee,
--- tilts when you slide and pulls back from walls. When you press E, your
+-- tilts when you slide and pulls back from walls. Each food is used like the
+-- real thing (shared/WeaponUse): bottles squish when you squeeze them,
+-- fries and nuggets are thrown by your right hand from the box in your left,
+-- popcorn gets tossed, salt gets shaken, a pizza spins. When you press E, your
 -- left hand brings up the grenade and throws it while the weapon dips.
 -- Hold right-click to aim down sights: the weapon comes up to the middle of
 -- the screen. The real weapon in your character's hand is hidden on your
@@ -24,6 +27,7 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local WeaponLooks = require(Shared:WaitForChild("WeaponLooks"))
 local Stances = require(Shared:WaitForChild("Stances"))
+local WeaponUse = require(Shared:WaitForChild("WeaponUse"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local Spring = require(script.Parent:WaitForChild("Spring"))
 
@@ -192,6 +196,27 @@ local reloadStart: number? = nil
 local hiddenUntil = 0
 local action: { Kind: string, Start: number, Length: number, Released: boolean? }? = nil
 
+-- How the current weapon is used (shared/WeaponUse)
+local currentUse: { [string]: any } = {}
+local leftHanded = false -- the box is in your left hand and your right hand throws
+local lastShotAt = -math.huge
+local useAction: { Kind: string, Start: number, Length: number }? = nil
+-- Squeezing: parts that squish, with their normal size
+type Squishy = { Part: BasePart, Base: Vector3, Axes: Vector3 }
+local squishy: { Squishy } = {}
+local squeezeAmount = 0
+local appliedSqueeze = 0
+-- Spinning (a pizza on your finger): the parts that spin, and around where
+local spinParts: { [BasePart]: boolean } = {}
+local spinCenter = Vector3.zero
+local spinSpeed = 0
+local spinAngle = 0
+-- Throwing from the box: the piece in your right hand, and when the last throw started
+local handItem: Model? = nil
+local handPieces: { Piece } = {}
+local throwStarted = -math.huge
+local throwLength = 0.3
+
 -- A throw with E: the food in your left hand, and when it leaves your hand
 type Throw = { Start: number, Length: number, Release: number, Underhand: boolean, Model: Model, Pieces: { Piece } }
 local throwing: Throw? = nil
@@ -250,9 +275,22 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 		weaponModel = nil
 	end
 	table.clear(weaponPieces)
+	table.clear(squishy)
+	table.clear(spinParts)
+	if handItem then
+		handItem:Destroy()
+		handItem = nil
+	end
+	table.clear(handPieces)
 	weaponHidden = false
 	currentTool = tool
 	currentStats = nil
+	currentUse = {}
+	leftHanded = false
+	useAction = nil
+	squeezeAmount, appliedSqueeze = 0, 0
+	spinSpeed, spinAngle = 0, 0
+	throwStarted = -math.huge
 	action = nil
 	reloadStart = nil
 	if not tool then
@@ -274,13 +312,51 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	local look = WeaponLooks.get(tool.Name, stats.Look)
 	local model, offsets = WeaponLooks.build(tool.Name, true, stats.Look)
 	local size = viewScale(WeaponConfig.holdSlot(stats)) -- LMGs and rockets are drawn big, like a Primary
+	currentUse = WeaponUse.get(tool.Name)
+	leftHanded = look ~= nil and look.Hand == "Left" and currentUse.Action == "Throw"
 	if model then
+		local center = Vector3.zero
+		local count = 0
 		for part, offset in offsets do
 			shrink(part, size)
-			table.insert(weaponPieces, { Part = part, Offset = CFrame.new(offset.Position * size) * offset.Rotation })
+			local scaledOffset = CFrame.new(offset.Position * size) * offset.Rotation
+			table.insert(weaponPieces, { Part = part, Offset = scaledOffset })
+			if part:GetAttribute("Squeeze") then
+				-- Cylinders run along their X, so they get thinner in Y and Z.
+				-- Balls shrink evenly; boxes squish in width and height.
+				local shape = if part:IsA("Part") then part.Shape else nil
+				table.insert(squishy, {
+					Part = part,
+					Base = part.Size,
+					Axes = if shape == Enum.PartType.Cylinder
+						then Vector3.new(0, 1, 1)
+						elseif shape == Enum.PartType.Ball then Vector3.one
+						else Vector3.new(1, 1, 0),
+				})
+			end
+			if part:GetAttribute("Spin") then
+				spinParts[part] = true
+				center += scaledOffset.Position
+				count += 1
+			end
 		end
+		spinCenter = if look and look.SpinCenter then look.SpinCenter * size else center / math.max(count, 1)
 		model.Parent = rig
 		weaponModel = model
+	end
+	-- The piece of food your right hand throws (fries, nuggets)
+	if leftHanded and currentUse.Shot then
+		local item = Instance.new("Model")
+		item.Name = "InHand"
+		local parts, pieceOffsets = WeaponUse.buildPiece(currentUse.Shot)
+		for k, part in parts do
+			shrink(part, size * 1.15)
+			part.Parent = item
+			local offset = pieceOffsets[k]
+			table.insert(handPieces, { Part = part, Offset = CFrame.new(offset.Position * size * 1.15) * offset.Rotation })
+		end
+		item.Parent = rig
+		handItem = item
 	end
 	local _, nudge = tuning()
 	local baseHold = (look and look.Hold) or WeaponLooks.DefaultHold[WeaponConfig.holdSlot(stats)] or CFrame.new(1.0, -1.1, -1.7)
@@ -294,7 +370,12 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	-- its top just under the crosshair. It also moves further away, so the
 	-- zoom doesn't make it fill the screen.
 	aimHold = nil
-	if stats.AimFov then
+	if stats.AimFov and leftHanded then
+		-- Thrown food: the box stays in your left hand, and your throwing hand
+		-- comes in toward the middle (see update)
+		aimHold = hold * CFrame.new(0.1 * SCALE, 0.05 * SCALE, 0)
+		aimReach = reach
+	elseif stats.AimFov then
 		local top, topZ = 0, 0
 		for _, piece in weaponPieces do
 			for _, corner in CORNERS do
@@ -436,9 +517,111 @@ function Viewmodel.onFire(stats)
 		startAction("throw", 0.45)
 		return
 	end
-	local weight = math.clamp((stats.Damage or 10) * (stats.Pellets or 1) / 100, 0.08, 1.2)
+	local now = os.clock()
+	lastShotAt = now
+	local use = WeaponUse.get(stats.Name)
+	if use.Action == "Spear" then
+		startAction("spear", 0.55)
+	elseif use.Action == "Throw" then
+		throwStarted = now
+		throwLength = math.max(stats.Cooldown or 0.3, 0.22)
+	elseif use.Action then
+		local lengths = { Flick = 0.16, Toss = 0.26, Shake = 0.22, Blow = 0.12, Squeeze = 0.1, Kick = 0.2 }
+		useAction = { Kind = use.Action, Start = now, Length = math.min(lengths[use.Action] or 0.15, math.max(stats.Cooldown or 0.15, 0.06)) }
+	end
+	-- Squeezing, flicking and throwing kick less than a launcher
+	local kick = use.Kick or (if use.Action == "Kick" or not use.Action then 1 else 0.7)
+	local weight = math.clamp((stats.Damage or 10) * (stats.Pellets or 1) / 100, 0.08, 1.2) * kick
 	recoilPos:kick(Vector3.new((math.random() - 0.5) * 0.03, 0.03 * weight, 0.1 + 0.3 * weight))
 	recoilRot:kick(Vector3.new(0.035 + 0.22 * weight, (math.random() - 0.5) * 0.08 * weight, (math.random() - 0.5) * 0.14 * weight))
+end
+
+-- The hand move for each shot (see shared/WeaponUse)
+local function useOffset(now: number): CFrame
+	local current = useAction
+	if not current then
+		return CFrame.identity
+	end
+	local t = (now - current.Start) / current.Length
+	if t >= 1 then
+		useAction = nil
+		return CFrame.identity
+	end
+	local k = math.sin(t * math.pi)
+	local kind = current.Kind
+	if kind == "Flick" then
+		-- A quick flick of the wrist: tip up and forward
+		return scaled(CFrame.new(0, 0.06 * k, -0.12 * k) * CFrame.Angles(0.35 * k, 0, -0.08 * k))
+	elseif kind == "Toss" then
+		-- Jerk it forward and up
+		return scaled(CFrame.new(0, 0.14 * k, -0.28 * k) * CFrame.Angles(0.5 * k, 0, 0))
+	elseif kind == "Shake" then
+		-- Down, up, and settle
+		local wave = math.sin(t * math.pi * 2) * (1 - t)
+		return scaled(CFrame.new(0, -0.22 * wave, -0.06 * math.abs(wave)) * CFrame.Angles(-0.4 * wave, 0, 0))
+	elseif kind == "Blow" then
+		-- A little puff back toward you
+		return scaled(CFrame.new(0, 0.02 * k, 0.07 * k))
+	elseif kind == "Squeeze" then
+		-- Your fist presses in
+		return scaled(CFrame.new(0, -0.02 * k, -0.04 * k) * CFrame.Angles(-0.04 * k, 0, 0))
+	elseif kind == "Kick" then
+		return scaled(CFrame.new(0, 0.05 * k, 0.12 * k) * CFrame.Angles(0.12 * k, 0, 0))
+	end
+	return CFrame.identity
+end
+
+-- Where your right hand is while throwing from the box (camera space,
+-- before scaling): ready by your side with a piece, the throw, then back to
+-- the box for the next one. Each row: { share of the throw, position, tilt }.
+local FLICK_THROW = {
+	{ 0, Vector3.new(0.95, -0.85, -1.4), 0.2 },
+	{ 0.1, Vector3.new(0.3, -0.5, -2.05), -0.5 },
+	{ 0.3, Vector3.new(0.2, -0.85, -1.85), -0.2 },
+	{ 0.65, Vector3.new(-0.45, -0.75, -1.6), 0.3 },
+	{ 1, Vector3.new(0.95, -0.85, -1.4), 0.2 },
+}
+local OVERHAND_THROW = {
+	{ 0, Vector3.new(1.0, -0.45, -1.4), 0.9 },
+	{ 0.12, Vector3.new(0.3, -0.4, -2.05), -0.6 },
+	{ 0.32, Vector3.new(0.2, -1.05, -1.8), -0.3 },
+	{ 0.65, Vector3.new(-0.45, -0.75, -1.6), 0.3 },
+	{ 1, Vector3.new(1.0, -0.45, -1.4), 0.9 },
+}
+local THROW_RELEASE = 2 -- the row where the piece leaves your hand
+local THROW_GRAB = 4 -- the row where your hand gets the next piece
+
+local function throwPath()
+	return if currentUse.Throw == "Overhand" then OVERHAND_THROW else FLICK_THROW
+end
+
+-- Where thrown food leaves your hand, in the world (so your own throws come
+-- out of your hand)
+function Viewmodel.throwPosition(): Vector3?
+	local camera = workspace.CurrentCamera
+	if leftHanded and camera and rig.Parent then
+		return camera.CFrame:PointToWorldSpace(throwPath()[THROW_RELEASE][2] * SCALE)
+	end
+	return lastMuzzle
+end
+
+-- Where your throwing hand rests between throws while aiming (it comes in
+-- toward the middle of the screen)
+local AIM_THROW_REST = Vector3.new(0.55, -0.6, -1.45)
+
+-- Your right hand while throwing from the box: position and tilt at share p
+-- of the throw. rest = where the hand waits between throws right now.
+local function throwPose(p: number, rest: Vector3): (Vector3, number)
+	local path = throwPath()
+	if p < 0 or p >= 1 then
+		return rest, path[1][3]
+	end
+	local position, tilt = throwHand(path, p)
+	-- The path starts and ends at its own resting spot: blend its ends to
+	-- where the hand rests now
+	local first, last = path[2][1], path[#path - 1][1]
+	local edge = if p < first then 1 - smooth(p / first) elseif p > last then smooth((p - last) / (1 - last)) else 0
+	return position + (rest - path[1][2]) * edge, tilt
 end
 
 -- Timed moves: melee swings, throws, dropping traps
@@ -471,6 +654,19 @@ local function actionOffset(now: number): CFrame
 			return scaled(between(rest, out, 0, 0.35))
 		end
 		return scaled(between(out, rest, 0.35, 1))
+	elseif current.Kind == "spear" then
+		-- Throw the whole skewer: it shoots forward out of your hand, then a
+		-- new one comes up
+		local out = CFrame.new(-0.1, 0.2, -1.1) * CFrame.Angles(0.12, 0, 0)
+		if p < 0.18 then
+			return scaled(between(rest, out, 0, 0.18))
+		end
+		if not current.Released then
+			current.Released = true
+			hiddenUntil = now + 0.3
+			lowered:reset(Vector3.new(1, 0, 0))
+		end
+		return CFrame.identity
 	elseif current.Kind == "throw" or current.Kind == "drop" then
 		local back = if current.Kind == "throw"
 			then CFrame.new(0.15, 0.4, 0.45) * CFrame.Angles(0.9, 0, -0.2)
@@ -686,7 +882,34 @@ local function update(dt: number)
 	local throwP = if current then (now - current.Start) / current.Length else 2
 	local dip = if throwP <= 1 then math.sin(math.clamp(throwP, 0, 1) * math.pi) else 0
 	local throwCF = scaled(CFrame.new(0.35 * dip, -0.9 * dip, 0.1 * dip) * CFrame.Angles(0, 0, -0.5 * dip))
-	local rigCF = base * lowerCF * pushCF * throwCF * actionOffset(now) * reloadCF * recoilCF
+	local rigCF = base * lowerCF * pushCF * throwCF * actionOffset(now) * useOffset(now) * reloadCF * recoilCF
+
+	-- Squeezing: the bottle squishes while you fire, then springs back
+	if #squishy > 0 then
+		local squeezeTime = math.max(0.11, ((currentStats and currentStats.Cooldown) or 0.1) * 1.3)
+		local target = if now - lastShotAt < squeezeTime then 1 else 0
+		squeezeAmount += (target - squeezeAmount) * (1 - math.exp(-dt * (if target > squeezeAmount then 30 else 10)))
+		if target == 0 and squeezeAmount < 0.01 then
+			squeezeAmount = 0
+		end
+		if math.abs(squeezeAmount - appliedSqueeze) > 0.01 or (squeezeAmount == 0 and appliedSqueeze ~= 0) then
+			appliedSqueeze = squeezeAmount
+			for _, item in squishy do
+				item.Part.Size = item.Base * (Vector3.one - item.Axes * (0.16 * squeezeAmount))
+			end
+		end
+	end
+
+	-- Spinning: a pizza on your finger spins fast while you fire and keeps
+	-- turning slowly when you stop
+	local spinCF: CFrame? = nil
+	if next(spinParts) ~= nil then
+		local spinTime = math.max(0.25, ((currentStats and currentStats.Cooldown) or 0.2) * 1.5)
+		local target = if now - lastShotAt < spinTime then 16 else 2.5
+		spinSpeed += (target - spinSpeed) * (1 - math.exp(-dt * 4))
+		spinAngle = (spinAngle + spinSpeed * dt) % (2 * math.pi)
+		spinCF = CFrame.new(spinCenter) * CFrame.Angles(0, spinAngle, 0) * CFrame.new(-spinCenter)
+	end
 
 	local parts: { BasePart } = {}
 	local cframes: { CFrame } = {}
@@ -696,12 +919,43 @@ local function update(dt: number)
 	setWeaponHidden(hiddenNow or outOfThrowables)
 	for _, piece in weaponPieces do
 		table.insert(parts, piece.Part)
-		table.insert(cframes, rigCF * piece.Offset)
+		if spinCF and spinParts[piece.Part] then
+			table.insert(cframes, rigCF * spinCF * piece.Offset)
+		else
+			table.insert(cframes, rigCF * piece.Offset)
+		end
 	end
 	lastMuzzle = (rigCF * CFrame.new(muzzle or Vector3.new(0, 0, -1.2 * SCALE))).Position
 
-	-- Right hand on the grip
-	placeArm(rightArm, rigCF * CFrame.new(0, -0.05 * armScale, 0.08 * armScale), cameraCF, parts, cframes)
+	local gripCF = rigCF * CFrame.new(0, -0.05 * armScale, 0.08 * armScale)
+	if leftHanded then
+		-- Throwing from the box: your right hand throws a piece, grabs the
+		-- next one and waits by your side (closer to the middle while aiming)
+		local p = (now - throwStarted) / throwLength
+		local position, tilt = throwPose(p, throwPath()[1][2]:Lerp(AIM_THROW_REST, aim))
+		local handCF = cameraCF
+			* CFrame.new(position * SCALE + offset)
+			* CFrame.Angles(sway.Position.X, sway.Position.Y, sway.Position.Y * 0.6 + bobRoll + s.X)
+			* lowerCF
+			* CFrame.Angles(tilt, -0.2, 0)
+		placeArm(rightArm, handCF, cameraCF, parts, cframes)
+		-- The piece in your hand is gone from the throw until you grab the
+		-- next one, and while you refill the box
+		local path = throwPath()
+		local thrown = p >= path[THROW_RELEASE][1] and p < path[THROW_GRAB][1]
+		local empty = (currentTool :: Tool):GetAttribute("Reloading") == true or (FpsState.ammo or 1) <= 0
+		local showPiece = not thrown and not empty and not hiddenNow
+		local pieceCF = handCF * CFrame.new(0, 0.18 * armScale, -0.3 * armScale)
+		for _, piece in handPieces do
+			piece.Part.LocalTransparencyModifier = if showPiece then 0 else 1
+			table.insert(parts, piece.Part)
+			table.insert(cframes, pieceCF * piece.Offset)
+		end
+		lastMuzzle = cameraCF:PointToWorldSpace(path[THROW_RELEASE][2] * SCALE)
+	else
+		-- Right hand on the grip
+		placeArm(rightArm, gripCF, cameraCF, parts, cframes)
+	end
 
 	-- Left hand: throwing, on the sugar packet, on the weapon, or out of sight
 	local pourProgress = if FpsState.pouring then (now - FpsState.pourStarted) / GameConfig.Sugar.PourTime else -1
@@ -743,7 +997,11 @@ local function update(dt: number)
 			packet.Parent = nil
 		end
 		sugarStream.Enabled = false
-		if support then
+		if leftHanded then
+			-- Holding the box of food
+			setArmVisible(leftArm, true)
+			placeArm(leftArm, gripCF, cameraCF, parts, cframes)
+		elseif support then
 			setArmVisible(leftArm, true)
 			local handCF = rigCF * CFrame.new(support)
 			if handAway > 0 then

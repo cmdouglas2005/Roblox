@@ -21,6 +21,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local WeaponUse = require(Shared:WaitForChild("WeaponUse"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local CameraFx = require(script.Parent:WaitForChild("CameraFx"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
@@ -193,12 +194,14 @@ local function drawHitscan(stats, origin: Vector3, direction: Vector3, seed: num
 	local spread = WeaponConfig.shotSpread(stats, aiming)
 	local color = stats.ProjectileColor or Color3.new(1, 1, 1)
 	local muzzle = Viewmodel.muzzlePosition() or (origin + direction * 1.5 - Vector3.new(0, 0.4, 0))
-	ClientVfx.muzzleFlash(muzzle, color, 0.6)
+	if WeaponUse.get(stats.Name).Flash ~= false then
+		ClientVfx.muzzleFlash(muzzle, color, 0.6)
+	end
 	for _ = 1, stats.Pellets or 1 do
 		local dir = WeaponConfig.spreadDirection(origin, direction, spread, rng)
 		local result = workspace:Raycast(origin, dir * stats.Range, params)
 		local hitPosition = if result then result.Position else origin + dir * stats.Range
-		ClientVfx.tracer(muzzle, hitPosition, color, if stats.Pellets then 0.06 else 0.1)
+		ClientVfx.shot(stats.Name, muzzle, hitPosition)
 		if result then
 			if isCharacterPart(result.Instance) then
 				ClientVfx.impact(result.Position, color)
@@ -212,8 +215,10 @@ end
 local function feelShot(stats)
 	local weight = math.clamp((stats.Damage or 10) * (stats.Pellets or 1) / 100, 0.08, 1.2)
 	Viewmodel.onFire(stats)
-	if stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable") then
+	if stats.Kind == "hitscan" or stats.Kind == "thrown" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable") then
 		local steady = if FpsState.aiming then 0.6 else 1 -- less kick while aiming down sights
+		-- Squeezing a bottle or throwing kicks less than a launcher (WeaponUse Kick)
+		steady *= WeaponUse.get(stats.Name).Kick or 1
 		CameraFx.kick((0.35 + 2.6 * weight) * steady, (math.random() - 0.5) * 1.2 * weight * steady)
 		FpsState.bloom = math.min(1, FpsState.bloom + (0.15 + 0.5 * weight) * steady)
 	end
@@ -254,9 +259,14 @@ local function fire(tool: Tool, stats)
 				ClientVfx.sound(stats.Sound, nil, 0.5, 1)
 			end)
 		end
+	elseif stats.Kind == "thrown" then
+		-- Thrown food: draw our own copy right away, flying out of our hand
+		local dir = WeaponConfig.spreadDirection(origin, direction, WeaponConfig.shotSpread(stats, aiming), Random.new(seed))
+		local start, velocity = WeaponConfig.throwStart(stats, origin, dir)
+		ClientVfx.thrown(stats.Name, start, velocity, character, Viewmodel.throwPosition())
 	elseif stats.Kind == "projectile" and stats.Slot ~= "Throwable" then
 		local muzzle = Viewmodel.muzzlePosition()
-		if muzzle then
+		if muzzle and WeaponUse.get(stats.Name).Flash ~= false then
 			ClientVfx.muzzleFlash(muzzle, stats.ProjectileColor or Color3.new(1, 1, 1), 0.8)
 		end
 	end

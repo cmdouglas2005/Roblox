@@ -415,11 +415,20 @@ local function think(model: Model, info: BotInfo)
 			if tool and now - seenSince >= reaction and math.random() < triggerChance then
 				local aimPart = if targetHead and math.random() < skill * 0.5 then targetHead else targetRoot
 				local miss = aimError * (distance / 50)
+				local weapon = WeaponConfig.Weapons[tool.Name]
+				-- Lead moving targets: thrown food and rockets take a while to
+				-- get there and drop on the way, so better bots aim ahead and up
+				local travel = distance / 400
+				local drop = 0
+				if weapon and (weapon.Kind == "thrown" or weapon.Kind == "projectile") and weapon.Speed then
+					travel = distance / weapon.Speed
+					drop = 0.5 * workspace.Gravity * (weapon.GravityScale or 1) * travel * travel
+				end
 				local aimPoint = aimPart.Position
-					+ targetRoot.AssemblyLinearVelocity * (distance / 400) * skill
+					+ targetRoot.AssemblyLinearVelocity * Vector3.new(1, 0.3, 1) * travel * skill
+					+ Vector3.new(0, drop * (0.6 + 0.4 * skill), 0)
 					+ Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2 * miss
 				-- Bots with snipers always use the scope
-				local weapon = WeaponConfig.Weapons[tool.Name]
 				local fired = CombatService.fire(attacker, tool, aimPoint, nil, weapon ~= nil and weapon.Zoom == true)
 				if not fired and (tool:GetAttribute("Ammo") or 1) <= 0 then
 					CombatService.reload(tool)
