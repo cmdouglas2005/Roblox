@@ -185,7 +185,11 @@ your teammates' shots, grenades and traps don't hurt you either.
 **How it looks and feels:** bright, colorful lighting, flying food and sauce,
 cartoon outlines around every fighter, and your own arms (in dark chef
 sleeves) holding the food in first person. Weapons sway when you turn, bob when you
-run, kick when you fire, tip down when you reload, and tilt when you slide.
+run, lag a little when you start moving and lean into strafes, float when you
+jump, swing up with a twist when you switch, breathe when you stand still,
+kick when you fire, tip down when you reload, and tilt when you slide. The
+camera leans slightly into strafes, and speed changes (aiming, crouching)
+ease in instead of snapping.
 Hits show a hit marker and a damage number (gold for headshots, red for the
 kill), the kill feed shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
 whoever shot you, explosions shake the screen, and dashing or sliding

@@ -182,15 +182,18 @@ local toolConnection: RBXScriptConnection? = nil
 
 -- Springs that make it all move
 local sway = Spring.new(12, 0.65) -- X: tip up/down, Y: turn left/right (radians)
-local recoilPos = Spring.new(22, 0.8) -- kick back (studs)
-local recoilRot = Spring.new(20, 0.7) -- kick up, sideways, roll (radians)
-local lowered = Spring.new(11, 0.85) -- X: 1 = out of view (switching weapons, pouring sugar)
+local recoilPos = Spring.new(24, 0.82) -- kick back (studs)
+local recoilRot = Spring.new(22, 0.72) -- kick up, sideways, roll (radians)
+local lowered = Spring.new(13, 0.78) -- X: 1 = out of view (switching weapons, pouring sugar); it overshoots a little as it settles
+local moveSway = Spring.new(9, 0.7) -- the weapon lags behind when you start moving or strafe (X: sideways, Z: forward/back)
 local wallPush = Spring.new(14, 1) -- X: 1 = pulled all the way back from a wall
 local stanceSpring = Spring.new(10, 0.9) -- X: roll, Y: sideways, Z: up/down
 local landSpring = Spring.new(16, 0.6) -- dip when you land
 local aimSpring = Spring.new(18, 1) -- X: 1 = aiming down sights
 
 local lastCamera: CFrame? = nil
+local strafeRoll = 0
+local airLift = 0
 local bobClock = 0
 local bobAmount = 0
 local crawlClock = 0
@@ -828,11 +831,29 @@ local function update(dt: number)
 	crawlAmount += (crawling - crawlAmount) * (1 - math.exp(-dt * 8))
 	crawlClock += speed * dt * math.pi / Stances.CrawlStride
 	local bobX = math.sin(bobClock) * 0.06 * bobAmount + math.sin(crawlClock) * 0.12 * crawlAmount
+	-- Standing still you breathe: a slow drift that fades while you move
+	local breathe = (1 - math.min(bobAmount, 1)) * steady
+	bobX += math.sin(now * 0.8) * 0.008 * breathe
 	local bobY = -math.abs(math.cos(bobClock)) * 0.05 * bobAmount
-		+ math.sin(now * 1.6) * 0.012
+		+ math.sin(now * 1.6) * 0.012 * (0.4 + 0.6 * breathe)
 		- math.abs(math.sin(crawlClock)) * 0.08 * crawlAmount
-	local bobRoll = math.sin(bobClock) * 0.025 * bobAmount + math.sin(crawlClock) * 0.1 * crawlAmount
-	local air = if grounded then 0 else math.clamp(-velocity.Y / 90, -0.08, 0.12)
+	local bobRoll = math.sin(bobClock) * 0.025 * bobAmount
+		+ math.sin(crawlClock) * 0.1 * crawlAmount
+		+ math.sin(now * 0.8 + 1) * 0.01 * breathe
+	-- In the air the weapon floats behind you (eased, so jumping and landing
+	-- don't make it pop)
+	local airTarget = if grounded then 0 else math.clamp(-velocity.Y / 90, -0.08, 0.12)
+	airLift += (airTarget - airLift) * (1 - math.exp(-dt * 12))
+	local air = airLift
+	-- Inertia: the weapon lags when you start moving or change direction,
+	-- and leans into strafes
+	local localVelocity = cameraCF:VectorToObjectSpace(velocity)
+	local walk = GameConfig.Movement.WalkSpeed
+	local side = math.clamp(localVelocity.X / walk, -1.5, 1.5)
+	local forward = math.clamp(-localVelocity.Z / walk, -1.5, 1.5)
+	moveSway.Target = Vector3.new(-side * 0.035, 0, forward * 0.03) * steady
+	moveSway:update(dt)
+	strafeRoll += (-side * 0.06 * steady - strafeRoll) * (1 - math.exp(-dt * 8))
 	if grounded and not wasGrounded then
 		landSpring:kick(Vector3.new(0, -0.12 * math.clamp(lastFallSpeed / 60, 0.3, 1.2), 0))
 	end
@@ -881,13 +902,16 @@ local function update(dt: number)
 	local e = lowered.Position.X
 	local pushed = wallPush.Position.X
 	local r = recoilRot.Position
-	local offset = Vector3.new(bobX + s.Y, bobY + s.Z + air + landSpring.Position.Y, 0) * SCALE
+	local m = moveSway.Position
+	local offset = Vector3.new(bobX + s.Y + m.X, bobY + s.Z + air + landSpring.Position.Y, m.Z) * SCALE
+	local roll = sway.Position.Y * 0.6 + bobRoll + s.X + strafeRoll
 	local currentHold = if aimHold and aim > 0 then hold:Lerp(aimHold, aim) else hold
 	local base = cameraCF
 		* CFrame.new(currentHold.Position + offset)
-		* CFrame.Angles(sway.Position.X, sway.Position.Y, sway.Position.Y * 0.6 + bobRoll + s.X)
+		* CFrame.Angles(sway.Position.X, sway.Position.Y, roll)
 		* currentHold.Rotation
-	local lowerCF = scaled(CFrame.new(0.25 * e, -1.3 * e, 0.35 * e) * CFrame.Angles(-0.9 * e, 0.5 * e, 0.25 * e))
+	-- Switching weapons: the new one swings up from below with a twist
+	local lowerCF = scaled(CFrame.new(0.25 * e, -1.3 * e, 0.35 * e) * CFrame.Angles(-0.9 * e, 0.35 * e, 0.6 * e))
 	local pushCF = scaled(CFrame.new(0, -0.15 * pushed, 0.5 * pushed) * CFrame.Angles(0.7 * pushed, 0, 0))
 	local reloadCF, handAway = reloadOffset(now)
 	-- Less kick while aiming down sights
@@ -951,7 +975,7 @@ local function update(dt: number)
 		local position, tilt = throwPose(p, throwPath()[1][2]:Lerp(AIM_THROW_REST, aim))
 		local handCF = cameraCF
 			* CFrame.new(position * SCALE + offset)
-			* CFrame.Angles(sway.Position.X, sway.Position.Y, sway.Position.Y * 0.6 + bobRoll + s.X)
+			* CFrame.Angles(sway.Position.X, sway.Position.Y, roll)
 			* lowerCF
 			* CFrame.Angles(tilt, -0.2, 0)
 		placeArm(rightArm, handCF, cameraCF, parts, cframes)

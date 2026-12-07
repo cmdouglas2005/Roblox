@@ -2,6 +2,7 @@
 -- shake it, dashing and sliding widen it for a moment (FOV punch), and
 -- aiming down sights zooms it in. Runs right after Roblox moves the camera each frame.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -70,9 +71,17 @@ local function onRender(dt: number)
 	local delta = offset - applied
 	applied = offset
 
-	-- Tilt while sliding, and a tiny lean when strafing
-	local targetTilt = if FpsState.stance == "Slide" then math.rad(-5) else 0
-	tilt += (targetTilt - tilt) * (1 - math.exp(-dt * 10))
+	-- Tilt while sliding, and a tiny lean into strafes (first person only)
+	local strafe = 0
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local firstPerson = (camera.CFrame.Position - camera.Focus.Position).Magnitude < 2
+	if firstPerson and root and root:IsA("BasePart") then
+		local sideways = camera.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity).X
+		strafe = math.clamp(sideways / GameConfig.Movement.WalkSpeed, -1.2, 1.2)
+	end
+	local targetTilt = (if FpsState.stance == "Slide" then math.rad(-5) else 0) - strafe * math.rad(0.8)
+	tilt += (targetTilt - tilt) * (1 - math.exp(-dt * 8))
 
 	local cf = camera.CFrame
 	local rotation = CFrame.Angles(0, delta.Y, 0) * cf.Rotation * CFrame.Angles(delta.X, 0, 0)

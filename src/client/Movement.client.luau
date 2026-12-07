@@ -360,8 +360,10 @@ if player.Character then
 end
 
 -- Each frame: speed from stance, status effects (frozen, stuck, slipping),
--- sugar pouring and aiming down sights; slow the slide/dash down over time, then end it
-RunService.Heartbeat:Connect(function()
+-- sugar pouring and aiming down sights; slow the slide/dash down over time, then end it.
+-- Speed changes (aiming, crouching) ease in over a moment instead of snapping.
+local walkSpeed = Move.WalkSpeed
+RunService.Heartbeat:Connect(function(dt: number)
 	local h, r, c = humanoid, root, character
 	if h and c then
 		if stance == "Stand" and h.HipHeight > 0 and not boostForce then
@@ -372,7 +374,13 @@ RunService.Heartbeat:Connect(function()
 		local pourSpeed = if FpsState.pouring then GameConfig.Sugar.PourWalkSpeed else 1
 		local aimSpeed = if FpsState.aiming then Move.AimSpeed or 1 else 1
 		local perkSpeed = (c:GetAttribute("PerkSpeed") :: number?) or 1 -- Fast Food perk
-		h.WalkSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed * aimSpeed * perkSpeed
+		local targetSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed * aimSpeed * perkSpeed
+		if multiplier == 0 or math.abs(targetSpeed - walkSpeed) < 0.05 then
+			walkSpeed = targetSpeed -- frozen or stuck stops you at once
+		else
+			walkSpeed += (targetSpeed - walkSpeed) * (1 - math.exp(-math.min(dt, 0.1) * 12))
+		end
+		h.WalkSpeed = walkSpeed
 		h.JumpPower = if multiplier == 0 or stance == "Prone" then 0 else Move.JumpPower
 		h.PlatformStand = StatusRules.isSlipping(c)
 		if multiplier == 0 and boostForce then
