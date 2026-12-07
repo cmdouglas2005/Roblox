@@ -17,7 +17,7 @@ remotes.Name = "Remotes"
 for _, name in {
 	"FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote",
 	"Effect", "Damaged", "SetStance", "UseSugar", "ThrowGrenade", "QuickMelee",
-	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady",
+	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady", "XpGained", "LevelUp",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -57,7 +57,7 @@ end)
 Stances.run() -- bend bodies into their poses here too, so shots hit the right spot
 
 Graphics.setup()
-DataService.init()
+DataService.init(remotes)
 CombatService.init(remotes)
 SugarService.init(remotes)
 BotService.init(RoundService)

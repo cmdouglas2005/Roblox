@@ -139,6 +139,12 @@ local function ownedRarity(name: string): number
 	return player:GetAttribute("Rarity_" .. WeaponConfig.attributeName(name)) or 0
 end
 
+-- A perk's rarity (1 = Common). Every level up can make one rarer.
+local function perkRarity(name: string): number
+	local rarity = player:GetAttribute(Perks.rarityAttribute(name))
+	return if typeof(rarity) == "number" then math.clamp(rarity, 1, #Perks.RarityNames) else 1
+end
+
 local function equipped(slot: string): string?
 	local number = perkNumber(slot)
 	local name = if number then player:GetAttribute("Perk_" .. number) else player:GetAttribute("Loadout_" .. slot)
@@ -312,9 +318,11 @@ local function makeWeaponOption(name: string, order: number)
 	end)
 end
 
--- One perk you can pick: its icon, name and what it does
+-- One perk you can pick: its icon, name, rarity and what it does
 local function makePerkOption(name: string, order: number, slotNumber: number)
 	local perk = Perks.List[name]
+	local rarity = perkRarity(name)
+	local rarityColor = Perks.RarityColors[rarity]
 	local inThisSlot = equipped("Perk" .. slotNumber) == name
 	local otherSlot: number? = nil
 	for i = 1, Perks.SlotCount do
@@ -337,23 +345,39 @@ local function makePerkOption(name: string, order: number, slotNumber: number)
 		Text = perk.Icon,
 		Parent = card,
 	})
+	-- Rarity: a colored tag in the corner (rarer perks are stronger)
+	local tag = UiKit.text({
+		Size = UDim2.fromOffset(84, 18),
+		Position = UDim2.new(1, -88, 0, 4),
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = rarityColor,
+		TextStrokeTransparency = 0.4,
+		Text = string.upper(Perks.RarityNames[rarity]),
+		Parent = card,
+	})
+	tag.ZIndex = 2
 	UiKit.text({
 		Size = UDim2.new(1, -10, 0, 22),
 		Position = UDim2.fromOffset(5, 60),
 		TextSize = 18,
-		TextColor3 = UiKit.Accent,
+		TextColor3 = if rarity > 1 then rarityColor else UiKit.Accent,
 		Text = name,
 		Parent = card,
 	})
-	UiKit.text({
+	local description = UiKit.text({
 		Size = UDim2.new(1, -14, 0, 52),
 		Position = UDim2.fromOffset(7, 84),
-		TextSize = 14,
+		TextScaled = true, -- rarer perks say more: shrink to fit
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		Text = perk.Description,
+		Text = Perks.describe(name, rarity),
 		Parent = card,
 	})
+	local fit = Instance.new("UITextSizeConstraint")
+	fit.MaxTextSize = 14
+	fit.MinTextSize = 10
+	fit.Parent = description
 	UiKit.text({
 		Size = UDim2.new(1, -10, 0, 18),
 		Position = UDim2.fromOffset(5, 138),
@@ -383,7 +407,7 @@ local function rebuildTabs()
 			Size = UDim2.new(1, 0, 1, 0),
 			TextSize = 17,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			Text = "Perks work all the time. Pick 2 (they're free).",
+			Text = "Perks always work. Pick 2 (free). Level up to make them rarer and stronger.",
 			Parent = tabRow,
 		})
 		table.insert(tabButtons, info :: any)
@@ -424,6 +448,8 @@ refresh = function()
 			if entry.Icon then
 				entry.Icon.Text = if perk then perk.Icon else ""
 			end
+			local rarity = if perk and name then perkRarity(name) else 1
+			entry.Name.TextColor3 = if rarity > 1 then Perks.RarityColors[rarity] else Color3.new(1, 1, 1)
 		else
 			local rarity = if name and slot ~= "Throwable" then math.max(ownedRarity(name), 1) else 1
 			local shown = if name then name .. "#" .. rarity else nil

@@ -741,10 +741,11 @@ function CombatService.recentDamage(humanoid: Humanoid, window: number): { [stri
 end
 
 -- Turn on a fighter's passive perks for this life (see shared/Perks.luau):
--- sets the Perk* attributes and their health. Returns the perks' combined
--- numbers, for building their weapons (WeaponFactory.build).
-function CombatService.applyPerks(character: Model, names: { string }): Perks.Totals
-	local totals = Perks.combine(names)
+-- sets the Perk* attributes and their health. rarities: each perk's rarity
+-- (Common if left out). Returns the perks' combined numbers, for building
+-- their weapons (WeaponFactory.build).
+function CombatService.applyPerks(character: Model, names: { string }, rarities: { [string]: number }?): Perks.Totals
+	local totals = Perks.combine(names, rarities)
 	for key, attribute in Perks.Attributes do
 		local value = (totals :: any)[key]
 		character:SetAttribute(attribute, if value == false then nil else value)

@@ -51,6 +51,7 @@ type BotInfo = {
 	Team: string?, -- in team matches
 	Loadout: { { Name: string, Rarity: number } },
 	Perks: { string }, -- two random passive perks
+	PerkRarity: { [string]: number }, -- and their rarities
 	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
 }
 
@@ -98,6 +99,20 @@ local function randomPerks(): { string }
 		table.insert(picked, table.remove(names, index) :: string)
 	end
 	return picked
+end
+
+-- Random rarities for a bot's perks (rolled like a level up, a few times,
+-- keeping the best)
+local function randomPerkRarities(names: { string }): { [string]: number }
+	local rarities = {}
+	for _, name in names do
+		local best = 1
+		for _ = 1, math.random(1, 4) do
+			best = math.max(best, Perks.rollRarity())
+		end
+		rarities[name] = best
+	end
+	return rarities
 end
 
 local function pick(list: { string }): string
@@ -505,7 +520,7 @@ local function spawnBot(info: BotInfo)
 		stash:Destroy()
 	end)
 	-- Hotbar weapons wait in the stash; grenades are carried (thrown with CombatService.throw)
-	local perks = CombatService.applyPerks(model, info.Perks)
+	local perks = CombatService.applyPerks(model, info.Perks, info.PerkRarity)
 	for _, item in info.Loadout do
 		local weapon = WeaponConfig.Weapons[item.Name]
 		if weapon and weapon.Slot == "Throwable" then
@@ -544,8 +559,10 @@ function BotService.fill(count: number)
 			Team = RoundService.pickTeam(name),
 			Loadout = randomLoadout(),
 			Perks = randomPerks(),
+			PerkRarity = {},
 			Outfit = nil,
 		}
+		info.PerkRarity = randomPerkRarities(info.Perks)
 		botInfo[info.Name] = info
 		active[info.Name] = true
 		task.spawn(spawnBot, info)

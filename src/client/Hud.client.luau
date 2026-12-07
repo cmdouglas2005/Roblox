@@ -2,7 +2,8 @@
 --   Middle: hit markers, kill banner, sniper scope, status warnings, sugar
 --           pouring bar, assist popups (the crosshair is Crosshair.client.luau)
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
---   Corners: health, coins, ammo, round timer, kill feed, controls list (K)
+--   Corners: health, coins, level and XP, ammo, round timer, kill feed,
+--            controls list (K); a LEVEL UP banner with the perk you rolled
 --   Bottom: the sugar packet ability (H) and your ability (E: a grenade or
 --           trap), with their cooldowns
 
@@ -17,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local Perks = require(Shared:WaitForChild("Perks"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
 local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
@@ -26,6 +28,8 @@ local hitConfirm = remotes:WaitForChild("HitConfirm") :: RemoteEvent
 local killFeed = remotes:WaitForChild("KillFeed") :: RemoteEvent
 local damaged = remotes:WaitForChild("Damaged") :: RemoteEvent
 local assistRemote = remotes:WaitForChild("Assist") :: RemoteEvent
+local xpGained = remotes:WaitForChild("XpGained") :: RemoteEvent
+local levelUp = remotes:WaitForChild("LevelUp") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -395,6 +399,151 @@ task.spawn(function()
 	end
 	coins.Changed:Connect(update)
 	update()
+end)
+
+---------------------------------------------------------------- Level and XP (bottom left, above coins)
+
+local XP_BLUE = Color3.fromRGB(90, 200, 255)
+local levelBadge = box({
+	Size = UDim2.fromOffset(58, 28),
+	Position = UDim2.new(0, 20, 1, -152),
+	BackgroundColor3 = Color3.fromRGB(30, 30, 35),
+	BackgroundTransparency = 0.2,
+})
+corner(levelBadge, UDim.new(0, 8))
+outlineStroke(levelBadge, 2, GOLD)
+local levelText = label({
+	Size = UDim2.fromScale(1, 1),
+	TextSize = 18,
+	TextColor3 = GOLD,
+	Text = "LV 1",
+	Parent = levelBadge,
+})
+local xpBack = box({
+	Size = UDim2.fromOffset(190, 10),
+	Position = UDim2.new(0, 86, 1, -136),
+	BackgroundColor3 = Color3.fromRGB(30, 30, 35),
+	BackgroundTransparency = 0.25,
+})
+corner(xpBack, UDim.new(0.5, 0))
+outlineStroke(xpBack, 1.5)
+local xpFill = box({ Size = UDim2.fromScale(0, 1), BackgroundColor3 = XP_BLUE, Parent = xpBack })
+corner(xpFill, UDim.new(0.5, 0))
+local xpText = label({
+	Size = UDim2.fromOffset(190, 18),
+	Position = UDim2.new(0, 86, 1, -156),
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(200, 235, 255),
+	Text = "",
+})
+
+local function updateLevel()
+	local level = player:GetAttribute("Level")
+	local xp = player:GetAttribute("XP")
+	local needed = player:GetAttribute("XPNeeded")
+	if typeof(level) ~= "number" or typeof(xp) ~= "number" or typeof(needed) ~= "number" or needed <= 0 then
+		return
+	end
+	levelText.Text = "LV " .. level
+	xpText.Text = string.format("%d / %d XP", xp, needed)
+	tween(xpFill, 0.35, { Size = UDim2.fromScale(math.clamp(xp / needed, 0, 1), 1) })
+end
+for _, name in { "Level", "XP", "XPNeeded" } do
+	player:GetAttributeChangedSignal(name):Connect(updateLevel)
+end
+updateLevel()
+
+-- "+100 XP" that floats up beside the bar
+xpGained.OnClientEvent:Connect(function(amount: any, reason: any)
+	if typeof(amount) ~= "number" then
+		return
+	end
+	local words = if reason == "Win" then " WIN" elseif reason == "Match" then " MATCH" else ""
+	local pop = label({
+		Size = UDim2.fromOffset(160, 22),
+		Position = UDim2.new(0, 286, 1, -142),
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = XP_BLUE,
+		Text = string.format("+%d XP%s", amount, words),
+	})
+	tween(pop, 1.2, { Position = UDim2.new(0, 286, 1, -182), TextTransparency = 1, TextStrokeTransparency = 1 })
+	task.delay(1.2, function()
+		pop:Destroy()
+	end)
+end)
+
+-- LEVEL UP: a banner with the perk you rolled
+local levelBanner = label({
+	Size = UDim2.fromOffset(700, 54),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.24),
+	TextSize = 46,
+	TextColor3 = GOLD,
+	TextStrokeTransparency = 0,
+	TextTransparency = 1,
+	Text = "",
+})
+local levelScale = Instance.new("UIScale")
+levelScale.Parent = levelBanner
+local perkLine = label({
+	Size = UDim2.fromOffset(760, 30),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.24),
+	TextSize = 26,
+	TextStrokeTransparency = 0,
+	TextTransparency = 1,
+	Text = "",
+})
+perkLine.Position = UDim2.new(0.5, 0, 0.24, 44)
+local noteLine = label({
+	Size = UDim2.fromOffset(760, 22),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.24, 74),
+	TextSize = 17,
+	TextColor3 = Color3.fromRGB(230, 230, 240),
+	TextStrokeTransparency = 0.2,
+	TextTransparency = 1,
+	Text = "",
+})
+local levelToken = 0
+levelUp.OnClientEvent:Connect(function(level: any, perkName: any, rarity: any, upgraded: any, coins: any)
+	if typeof(level) ~= "number" or typeof(perkName) ~= "string" or typeof(rarity) ~= "number" then
+		return
+	end
+	levelToken += 1
+	local token = levelToken
+	local perk = Perks.List[perkName]
+	local icon = if perk then perk.Icon .. " " else ""
+	local rarityName = Perks.RarityNames[rarity] or "Common"
+	levelBanner.Text = "LEVEL UP!  LV " .. level
+	if upgraded then
+		perkLine.Text = string.format("%s%s is now %s!", icon, perkName, string.upper(rarityName))
+		perkLine.TextColor3 = Perks.RarityColors[rarity] or WHITE
+		noteLine.Text = "Rarer perks are stronger. It works from your next spawn."
+	else
+		perkLine.Text = string.format("%s%s rolled %s", icon, perkName, rarityName)
+		perkLine.TextColor3 = Color3.fromRGB(220, 220, 230)
+		noteLine.Text = string.format("You already have that or better: +%d %s", if typeof(coins) == "number" then coins else 0, string.lower(GameConfig.CurrencyName))
+	end
+	for _, item in { levelBanner, perkLine, noteLine } do
+		item.TextTransparency = 0
+		item.TextStrokeTransparency = if item == noteLine then 0.2 else 0
+	end
+	levelScale.Scale = 1.6
+	tween(levelScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	ClientVfx.sound(HIT_SOUND, nil, 0.5, 1.2)
+	task.delay(0.15, function()
+		ClientVfx.sound(HIT_SOUND, nil, 0.5, 1.6)
+	end)
+	task.delay(3.5, function()
+		if levelToken == token then
+			for _, item in { levelBanner, perkLine, noteLine } do
+				tween(item, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+			end
+		end
+	end)
 end)
 
 ---------------------------------------------------------------- Sugar ability (bottom, left of the weapons)

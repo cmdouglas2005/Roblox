@@ -269,7 +269,9 @@ local function tryDash()
 	if StatusRules.speedMultiplier(c) == 0 or stance == "Prone" then
 		return -- stuck, slipping or lying down
 	end
-	if os.clock() - lastDash < Move.DashCooldown then
+	-- Rarer Hot Sauce recharges faster
+	local recharge = (c:GetAttribute("PerkDashRecharge") :: number?) or 1
+	if os.clock() - lastDash < Move.DashCooldown * recharge then
 		return
 	end
 	lastDash = os.clock()
@@ -297,7 +299,9 @@ local function tryDoubleJump()
 	end
 	usedDoubleJump = true
 	local velocity = r.AssemblyLinearVelocity
-	r.AssemblyLinearVelocity = Vector3.new(velocity.X, Move.DoubleJumpPower, velocity.Z)
+	-- Rarer Jumping Beans jump higher
+	local boost = if character then (character:GetAttribute("PerkJumpBoost") :: number?) or 1 else 1
+	r.AssemblyLinearVelocity = Vector3.new(velocity.X, Move.DoubleJumpPower * boost, velocity.Z)
 	CameraFx.fovPunch(4)
 end
 

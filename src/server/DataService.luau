@@ -7,6 +7,8 @@
 --                                     Spaces are left out of the name: "Rarity_KetchupBottle"
 --   player attribute "Loadout_<slot>" the weapon equipped in each slot
 --   player attribute "Perk_1", "Perk_2" the passive perks picked (see Perks.luau)
+--   player attribute "PerkRarity_<name>" each perk's rarity (1 = Common)
+--   player attributes "Level", "XP", "XPNeeded" (see Levels.luau)
 --   player attribute "Setting_<name>" their settings, like "Setting_Crosshair"
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -17,14 +19,20 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local Perks = require(ReplicatedStorage.Shared.Perks)
 local Crosshairs = require(ReplicatedStorage.Shared.Crosshairs)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 
 local DataService = {}
+local remotes: any = nil -- the RemoteEvents folder (for level-up popups)
+local rng = Random.new()
 
 type PlayerData = {
 	Coins: number,
 	Tiers: { [string]: number }, -- weapon name -> rarity owned (1 = Common)
 	Loadout: { [string]: string }, -- slot -> weapon name
 	Perks: { string }, -- the passive perks picked, one per perk slot
+	PerkRarity: { [string]: number }, -- perk name -> rarity (1 = Common, the default)
+	Level: number,
+	XP: number, -- toward the next level
 	Settings: { [string]: string }, -- like Crosshair = "Weapon"
 }
 
@@ -47,6 +55,9 @@ local function defaultData(): PlayerData
 		Tiers = tiers,
 		Loadout = table.clone(WeaponConfig.DefaultLoadout),
 		Perks = table.clone(Perks.Default),
+		PerkRarity = {},
+		Level = 1,
+		XP = 0,
 		Settings = settings,
 	}
 end
@@ -79,9 +90,15 @@ local function publish(player: Player)
 	for i = 1, Perks.SlotCount do
 		player:SetAttribute("Perk_" .. i, data.Perks[i])
 	end
+	for name in Perks.List do
+		player:SetAttribute(Perks.rarityAttribute(name), data.PerkRarity[name] or 1)
+	end
 	for key, value in data.Settings do
 		player:SetAttribute("Setting_" .. key, value)
 	end
+	player:SetAttribute("Level", data.Level)
+	player:SetAttribute("XP", data.XP)
+	player:SetAttribute("XPNeeded", Levels.xpToNext(data.Level))
 end
 
 local function save(player: Player)
@@ -149,6 +166,23 @@ local function load(player: Player)
 				end
 				data.Perks = list
 			end
+			-- Levels and perk rarities
+			local level = tonumber(saved.Level)
+			if level and level >= 1 then
+				data.Level = math.floor(level)
+			end
+			local xp = tonumber(saved.XP)
+			if xp and xp >= 0 then
+				data.XP = math.floor(xp)
+			end
+			if type(saved.PerkRarity) == "table" then
+				for name, rarity in saved.PerkRarity do
+					local number = tonumber(rarity)
+					if Perks.List[name] and number then
+						data.PerkRarity[name] = math.clamp(math.floor(number), 1, #Perks.RarityNames)
+					end
+				end
+			end
 			for key, value in (if type(saved.Settings) == "table" then saved.Settings else {}) do
 				local info = Crosshairs.Settings[key]
 				if info and info.Valid[value] then
@@ -198,6 +232,52 @@ function DataService.getLoadout(player: Player): { { Name: string, Rarity: numbe
 		end
 	end
 	return list
+end
+
+-- Each perk's rarity for this player (perks not in the list are Common)
+function DataService.getPerkRarities(player: Player): { [string]: number }
+	local data = loaded[player]
+	return if data then table.clone(data.PerkRarity) else {}
+end
+
+-- Give XP (kills, assists, matches). Every level up rolls a random perk at
+-- a random rarity: rarer than the one they have upgrades it, otherwise
+-- they get coins. reason ("Kill", "Win"...) is shown in the popup.
+function DataService.addXP(player: Player, amount: number, reason: string?)
+	local data = loaded[player]
+	if not data or amount <= 0 then
+		return
+	end
+	data.XP += amount
+	if remotes then
+		remotes.XpGained:FireClient(player, amount, reason)
+	end
+	local leveledUp = false
+	while data.XP >= Levels.xpToNext(data.Level) do
+		data.XP -= Levels.xpToNext(data.Level)
+		data.Level += 1
+		leveledUp = true
+		local names = Perks.sortedNames()
+		local perkName = names[rng:NextInteger(1, #names)]
+		local rarity = Perks.rollRarity(rng)
+		local had = data.PerkRarity[perkName] or 1
+		local coins = 0
+		if rarity > had then
+			data.PerkRarity[perkName] = rarity
+		else
+			coins = Levels.RepeatCoins
+			data.Coins += coins
+		end
+		if remotes then
+			remotes.LevelUp:FireClient(player, data.Level, perkName, rarity, rarity > had, coins)
+		end
+	end
+	if leveledUp then
+		publish(player)
+		task.spawn(save, player)
+	else
+		player:SetAttribute("XP", data.XP)
+	end
 end
 
 function DataService.addCoins(player: Player, amount: number)
@@ -295,7 +375,8 @@ function DataService.storeAction(player: Player, action: string, weaponName: str
 	return false, "Unknown action."
 end
 
-function DataService.init()
+function DataService.init(remoteFolder: Folder)
+	remotes = remoteFolder
 	if GameConfig.SaveData then
 		local ok, result = pcall(function()
 			return DataStoreService:GetDataStore("FoodFightPlayers_v2")

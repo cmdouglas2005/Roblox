@@ -171,6 +171,27 @@ all the time (bots get two random ones):
 Everyone starts with Fast Food and Espresso Shot. Change perks in
 `src/shared/Perks.luau`.
 
+**Levels and perk rarities:** you earn XP in matches and level up (your
+level and XP bar are at the bottom left):
+
+| You... | XP |
+| --- | --- |
+| Get a kill | 100 |
+| Get an assist | 40 |
+| Play a match to the end | 100 |
+| Win it (or your team wins) | 200 more |
+
+The first level takes 400 XP, each one after takes 100 more (up to 3000).
+Every level up rolls a random perk at a random rarity: Common 40%,
+Uncommon 30%, Rare 17%, Epic 9%, Legendary 3.5%, Mythic 0.5%. If it's rarer
+than the one you have, that perk upgrades for good; if not, you get 50 coins.
+Every perk stays free and unlocked at Common. Rarer perks are stronger: each
+step adds 15% to the bonus, so Mythic is 1.75 times Common (Mythic Extra
+Cheese is +44 health). Upgrades work from your next spawn. The Loadout (**L**)
+shows each perk's rarity. Bots get random rarities. Change the XP in
+`src/shared/Levels.luau` and the chances and strength in
+`src/shared/Perks.luau` (`RarityChances`, `RarityPower`).
+
 **Assists:** do more than 25% of someone's health in damage in the 15
 seconds before someone else finishes them and you get an assist and 25% of
 the kill coins. Change it with `AssistDamage`, `AssistShare` and
@@ -238,7 +259,8 @@ All the numbers are in plain files you can edit:
 - `src/shared/WeaponConfig.luau`: `AimByClass` sets how far each kind of weapon zooms when you aim down sights.
 - `src/server/BotOutfits.luau`: the catalog clothes, hair and hats bots wear.
 - `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down, the poses, and where the camera sits.
-- `src/shared/Perks.luau`: the perks and what they do.
+- `src/shared/Perks.luau`: the perks, what they do, and their rarities.
+- `src/shared/Levels.luau`: XP for kills, assists and matches, and how much XP each level takes.
 - `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, and the colors in Settings.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the

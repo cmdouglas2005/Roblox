@@ -38,6 +38,7 @@ local Teams = game:GetService("Teams")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local Perks = require(ReplicatedStorage.Shared.Perks)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local Maps = require(script.Parent.Maps)
 local MapKit = require(script.Parent.Maps.MapKit)
 local Lobby = require(script.Parent.Lobby)
@@ -53,6 +54,7 @@ local remotes: any -- the RemoteEvents folder made in Main
 local BotService -- set in init (BotService also needs RoundService)
 
 local matchActive = false
+local playedThisMatch: { [Player]: boolean } = {} -- players who went into the match (they get match XP)
 local someoneWon = false
 local currentSpawns: { Vector3 } = {}
 local lastMapName: string? = nil
@@ -218,6 +220,7 @@ function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBo
 					kills.Value += 1
 				end
 				DataService.addCoins(killerPlayer :: Player, GameConfig.KillReward)
+				DataService.addXP(killerPlayer :: Player, Levels.XP.Kill, "Kill")
 			end
 			local killerTeam = teamOfName[killerName]
 			if teamMode() then
@@ -242,6 +245,7 @@ function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBo
 				if isPlayer then
 					local coins = math.max(1, math.floor(GameConfig.KillReward * GameConfig.AssistShare + 0.5))
 					DataService.addCoins(helperPlayer :: Player, coins)
+					DataService.addXP(helperPlayer :: Player, Levels.XP.Assist, "Assist")
 					remotes.Assist:FireClient(helperPlayer, victimName, coins)
 				end
 			end
@@ -295,7 +299,7 @@ end
 local function giveLoadout(player: Player, character: Model)
 	local backpack = player:WaitForChild("Backpack")
 	local primary: Tool? = nil
-	local perks = CombatService.applyPerks(character, DataService.getPerks(player))
+	local perks = CombatService.applyPerks(character, DataService.getPerks(player), DataService.getPerkRarities(player))
 	CombatService.giveThrowables(character, nil)
 	for _, item in DataService.getLoadout(player) do
 		local weapon = WeaponConfig.Weapons[item.Name]
@@ -328,7 +332,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.MaxHealth = GameConfig.MaxHealth
 	humanoid.Health = GameConfig.MaxHealth
 	-- Perks work in the lobby too (like double jump on the practice boxes)
-	CombatService.applyPerks(character, DataService.getPerks(player))
+	CombatService.applyPerks(character, DataService.getPerks(player), DataService.getPerkRarities(player))
 	humanoid.WalkSpeed = GameConfig.Movement.WalkSpeed
 	humanoid.UseJumpPower = true
 	humanoid.JumpPower = GameConfig.Movement.JumpPower
@@ -345,6 +349,7 @@ local function onCharacterAdded(player: Player, character: Model)
 		if not matchActive or character.Parent == nil then
 			return
 		end
+		playedThisMatch[player] = true
 		if teamMode() and not player.Team then
 			assignTeam(player) -- joined in the middle of a team match
 		end
@@ -371,7 +376,7 @@ local function onPlayerAdded(player: Player)
 		player:GetAttributeChangedSignal("Perk_" .. i):Connect(function()
 			local character = player.Character
 			if character and DataService.inLobby(player) and inLobbyRoom(character) then
-				CombatService.applyPerks(character, DataService.getPerks(player))
+				CombatService.applyPerks(character, DataService.getPerks(player), DataService.getPerkRarities(player))
 			end
 		end)
 	end
@@ -385,6 +390,7 @@ end
 
 local function resetScores()
 	table.clear(scores)
+	table.clear(playedThisMatch)
 	for _, player in Players:GetPlayers() do
 		local kills = getStat(player, "Kills")
 		local deaths = getStat(player, "Deaths")
@@ -627,25 +633,32 @@ local function runRound()
 	end
 	matchActive = false
 
-	-- Rewards
+	-- Rewards: coins for everyone, XP for everyone who played
 	local message, winner
+	local winners: { [Player]: boolean } = {}
 	if teamMode() then
 		local winningTeam
 		message, winningTeam = findTeamWinner()
 		for _, player in Players:GetPlayers() do
 			if winningTeam and teamOfName[player.Name] == winningTeam then
 				DataService.addCoins(player, GameConfig.WinReward)
+				winners[player] = true
 			end
 		end
 	else
 		message, winner = findWinner()
 		if winner then
 			DataService.addCoins(winner, GameConfig.WinReward)
+			winners[winner] = true
 		end
 	end
 	for _, player in Players:GetPlayers() do
 		DataService.addCoins(player, GameConfig.PlayReward)
+		if playedThisMatch[player] then
+			DataService.addXP(player, Levels.XP.Match + (if winners[player] then Levels.XP.Win else 0), if winners[player] then "Win" else "Match")
+		end
 	end
+	table.clear(playedThisMatch)
 	setState("RoundOver", GameConfig.RoundOverLength, message)
 	task.wait(GameConfig.RoundOverLength)
 
@@ -690,6 +703,7 @@ function RoundService.init(remoteFolder: Folder, botService)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		notReady[player] = nil
+		playedThisMatch[player] = nil
 		votes[player] = nil
 		teamOfName[player.Name] = nil
 	end)
