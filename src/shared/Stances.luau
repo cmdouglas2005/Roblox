@@ -9,6 +9,12 @@
 --
 -- Poses only work on R15 characters (Roblox's default). R6 characters
 -- still crouch, but only their camera ducks down.
+--
+-- The joints: older R15 characters hold their body parts together with
+-- Motor6Ds. Since Roblox's Avatar Joint Upgrade (on by default in new games
+-- from 2026) they use AnimationConstraints between two attachments instead.
+-- Both kinds have a Transform that the animations set every frame, and the
+-- poses here bend that, so this works with either kind.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -56,8 +62,11 @@ function Stances.hipHeightFor(stance: string, standingHipHeight: number): number
 	return standingHipHeight
 end
 
+-- A joint between two body parts: an old Motor6D or a new AnimationConstraint
+type Joint = Motor6D | AnimationConstraint
+
 type Rig = {
-	Motors: { [string]: Motor6D },
+	Joints: { [string]: Joint },
 	Thigh: number, -- hip joint to knee joint
 	Shin: number, -- knee joint to ankle joint
 	Ankle: number, -- ankle joint above the sole of the foot
@@ -67,8 +76,8 @@ type Rig = {
 	ProneDown: number, -- how far the body drops to lie on the floor
 }
 
--- Which body part each joint lives in (R15)
-local MOTOR_PARTS = {
+-- Each joint and the body part it moves (R15)
+local JOINT_PARTS = {
 	Root = "LowerTorso",
 	Waist = "UpperTorso",
 	Neck = "Head",
@@ -90,6 +99,12 @@ local SIDES = { Right = 1, Left = -1 }
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Which joint moves this body part (the reverse of JOINT_PARTS)
+local JOINT_FOR_PART: { [string]: string } = {}
+for joint, part in JOINT_PARTS do
+	JOINT_FOR_PART[part] = joint
+end
+
 -- Distance between two joints in the same body part (from the joints' own
 -- positions, so it works for any body shape)
 local function jointGap(a: CFrame, b: CFrame, fallback: number): number
@@ -97,44 +112,119 @@ local function jointGap(a: CFrame, b: CFrame, fallback: number): number
 	return if gap > 0.2 then gap else fallback
 end
 
+-- Where an attachment sits inside the body part that carries it (some sit
+-- on a bone inside the part rather than on the part itself)
+local function frameInPart(attachment: Attachment?): CFrame
+	if not attachment then
+		return CFrame.identity
+	end
+	if attachment.Parent and attachment.Parent:IsA("BasePart") then
+		return attachment.CFrame
+	end
+	local part = attachment:FindFirstAncestorWhichIsA("BasePart")
+	return if part then part.CFrame:ToObjectSpace(attachment.WorldCFrame) else attachment.CFrame
+end
+
+-- Where a joint sits in the body part it hangs from (like a Motor6D's C0)
+-- and in the body part it moves (like C1)
+local function jointFrames(joint: Joint): (CFrame, CFrame)
+	if joint:IsA("Motor6D") then
+		return joint.C0, joint.C1
+	end
+	local constraint = joint :: AnimationConstraint
+	return frameInPart(constraint.Attachment0), frameInPart(constraint.Attachment1)
+end
+
+-- The body part a joint moves
+local function movedPart(joint: Joint): Instance?
+	if joint:IsA("Motor6D") then
+		return joint.Part1
+	end
+	local attachment = (joint :: AnimationConstraint).Attachment1
+	return attachment and attachment:FindFirstAncestorWhichIsA("BasePart")
+end
+
+-- Find the character's joints: each one by its name, or failing that by the
+-- body part it moves. If two could be the same joint, the one that really
+-- moves that body part wins, then a switched-on one, then a new
+-- AnimationConstraint over an old Motor6D.
+local function findJoints(character: Model): { [string]: Joint }
+	local joints: { [string]: Joint } = {}
+	local scores: { [string]: number } = {}
+	for _, item in character:GetDescendants() do
+		if not (item:IsA("Motor6D") or item:IsA("AnimationConstraint")) then
+			continue
+		end
+		local joint = item :: Joint
+		local part = movedPart(joint)
+		local byPart = if part and part.Parent == character then JOINT_FOR_PART[part.Name] else nil
+		local name = if JOINT_PARTS[joint.Name] then joint.Name else byPart
+		if name then
+			local score = (if byPart == name then 4 else 0)
+				+ (if joint.Enabled then 2 else 0)
+				+ (if joint:IsA("AnimationConstraint") then 1 else 0)
+			if score > (scores[name] or -1) then
+				joints[name] = joint
+				scores[name] = score
+			end
+		end
+	end
+	return joints
+end
+
+-- Is a remembered rig still the character's real one? (A joint could be
+-- swapped out while a character loads.)
+local function stillValid(rig: Rig): boolean
+	for _, joint in rig.Joints do
+		if not joint.Parent then
+			return false
+		end
+	end
+	return true
+end
+
 local function getRig(character: Model): Rig?
 	local cached = rigs[character]
-	if cached then
+	if cached and stillValid(cached) then
 		return cached
 	end
+	rigs[character] = nil
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
 		return nil
 	end
-	local motors: { [string]: Motor6D } = {}
-	for name, partName in MOTOR_PARTS do
-		local part = character:FindFirstChild(partName)
-		local motor = part and part:FindFirstChild(name)
-		if motor and motor:IsA("Motor6D") then
-			motors[name] = motor
-		end
-	end
+	local joints = findJoints(character)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local upperTorso = character:FindFirstChild("UpperTorso") :: BasePart?
-	local hip, knee, ankle = motors.RightHip, motors.RightKnee, motors.RightAnkle
-	if not motors.Root or not hip or not motors.LeftHip or not root or not upperTorso then
+	local rootJoint, hip, knee, ankle = joints.Root, joints.RightHip, joints.RightKnee, joints.RightAnkle
+	if not rootJoint or not hip or not joints.LeftHip or not root or not upperTorso then
 		return nil -- still loading; try again next frame
 	end
+	local rootC0, rootC1 = jointFrames(rootJoint)
+	local hipC0, hipC1 = jointFrames(hip)
+	local kneeC0, kneeC1 = CFrame.identity, CFrame.identity
+	if knee then
+		kneeC0, kneeC1 = jointFrames(knee)
+	end
+	local ankleC0, ankleC1 = CFrame.identity, CFrame.identity
+	if ankle then
+		ankleC0, ankleC1 = jointFrames(ankle)
+	end
 
-	local thigh = if knee then jointGap(hip.C1, knee.C0, 0.85) else 0.85
-	local shin = if knee and ankle then jointGap(knee.C1, ankle.C0, 0.9) else 0.9
+	local thigh = if knee then jointGap(hipC1, kneeC0, 0.85) else 0.85
+	local shin = if knee and ankle then jointGap(kneeC1, ankleC0, 0.9) else 0.9
 	local foot = character:FindFirstChild("RightFoot") :: BasePart?
 	local lowerLeg = character:FindFirstChild("RightLowerLeg") :: BasePart?
-	local ankleHeight = if ankle and foot then math.clamp(ankle.C1.Position.Y + foot.Size.Y / 2, 0.05, 1) else 0.25
+	local ankleHeight = if ankle and foot then math.clamp(ankleC1.Position.Y + foot.Size.Y / 2, 0.05, 1) else 0.25
 	-- Lying down: lower the root joint until the body rests on the floor
-	local jointHeight = Stances.ProneHipHeight + root.Size.Y / 2 + motors.Root.C0.Position.Y
+	local jointHeight = Stances.ProneHipHeight + root.Size.Y / 2 + rootC0.Position.Y
 	local rig: Rig = {
-		Motors = motors,
+		Joints = joints,
 		Thigh = thigh,
 		Shin = shin,
 		Ankle = ankleHeight,
 		KneeContact = if lowerLeg then math.clamp(lowerLeg.Size.Z / 2, 0.15, 1) else 0.5,
-		HipOffset = motors.Root.C0.Position.Y - motors.Root.C1.Position.Y + hip.C0.Position.Y,
+		HipOffset = rootC0.Position.Y - rootC1.Position.Y + hipC0.Position.Y,
 		StandingHip = thigh + shin + ankleHeight,
 		ProneDown = math.max(0, jointHeight - (upperTorso.Size.Z / 2 + 0.05)),
 	}
@@ -347,7 +437,7 @@ function Stances.update(character: Model, stance: string, dt: number)
 	local targets = targetsFor(character, rig, stance, current.Cycle, move)
 	local follow = 1 - math.exp(-dt * 14)
 	local anyLeft = false
-	for name, motor in rig.Motors do
+	for name, joint in rig.Joints do
 		local target = targets and targets[name]
 		local weight = current.Weights[name] or 0
 		if target then
@@ -361,7 +451,7 @@ function Stances.update(character: Model, stance: string, dt: number)
 
 		-- If no animation touched this joint since we last moved it, blend
 		-- from the resting pose instead of from our own last frame
-		local base = motor.Transform
+		local base = joint.Transform
 		local written = current.Written[name]
 		if written and base == written then
 			base = CFrame.identity
@@ -370,11 +460,11 @@ function Stances.update(character: Model, stance: string, dt: number)
 		if weight > 0 and pose then
 			anyLeft = true
 			local final = base:Lerp(pose, smooth(weight))
-			motor.Transform = final
+			joint.Transform = final
 			current.Written[name] = final
 		elseif written then
-			if motor.Transform == written then
-				motor.Transform = CFrame.identity
+			if joint.Transform == written then
+				joint.Transform = CFrame.identity
 			end
 			current.Written[name] = nil
 		end
@@ -384,11 +474,12 @@ function Stances.update(character: Model, stance: string, dt: number)
 	end
 end
 
--- Pose everyone every frame (right after animations, before physics).
+-- Pose everyone every frame, right after the animations set the joints and
+-- before physics (PreSimulation, which Roblox says is the place to do it).
 -- getLocal (optional) returns your own character and stance, so your own
 -- pose doesn't wait for the server.
 function Stances.run(getLocal: (() -> (Model?, string?))?)
-	RunService.Stepped:Connect(function(_, dt: number)
+	RunService.PreSimulation:Connect(function(dt: number)
 		dt = math.min(dt, 0.1)
 		local localCharacter, localStance = nil, nil
 		if getLocal then
