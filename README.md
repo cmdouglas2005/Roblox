@@ -4,7 +4,8 @@ A first-person shooter set in a mall food court where every weapon is food.
 Each match is either Free-for-All (everyone fights everyone, first to 15
 kills) or Team Deathmatch (Team Ketchup against Team Mustard, first team to
 40), picked at random. Slide, crouch and lie down around food-themed maps,
-and pick perks like double jump and dash.
+throw grenades and traps with three abilities (Q, E, X), earn medals for great
+plays, and pick perks like double jump and dash.
 
 ## What's in the game
 
@@ -69,13 +70,17 @@ it to lie down), and a Dash button shows up if you have the Hot Sauce perk.
 | 1-3, mouse scroll wheel, or click a picture | Switch weapons (Primary, Secondary, Melee) |
 | R | Reload |
 | F | Quick melee: swing your melee weapon without switching to it, then you're straight back on your gun |
-| E | Use your ability: throw your grenade or drop your trap. Then it recharges |
+| Q, E, X | Use one of your three abilities: throw a grenade or drop a trap. Each one recharges on its own |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
+| Hold Tab | Scoreboard: everyone's level, kills, deaths, assists and ping |
 | B | Store (in the lobby) |
-| L | Loadout: pick your weapons, your ability and your perks (in the lobby) |
+| L | Loadout: pick your weapons, your abilities and your perks (in the lobby) |
 | V | Hide or show the vote menu (lobby). Hidden means you stay in the lobby |
 | P | Play: jump into the match from the lobby |
-| K | Show or hide the list of controls (it shows for a few seconds when you join, then fades) |
+| E (in the lobby) | Open the Store or your Loadout when you stand at a restaurant counter or the lockers |
+
+A short list of the keys shows for a few seconds when you join, then fades.
+Every key is listed in **SETTINGS > CONTROLS**. K doesn't do anything.
 
 There's no mouse pointer while you play (just the crosshair). It comes back
 when a menu is open.
@@ -84,8 +89,17 @@ when a menu is open.
 a T for SMGs and machine pistols, a big cross for LMGs, a circle for
 shotguns, side lines for pistols, a ring for snipers (before the scope comes
 up), a ^ with drop marks for rocket launchers, and slashes for melee. The
-lines spread apart to show how far shots can spread. Click **SETTINGS** in
-the lobby to pick one style for every weapon and its color; it's saved.
+lines spread apart to show how far shots can spread.
+
+**Settings:** click **SETTINGS** in the lobby. It has three tabs, and
+everything you pick is saved:
+
+- **CROSSHAIR**: pick one style for every weapon, and its color.
+- **COMFORT**: **Screen shake** Full, Low or Off (explosions, getting hit,
+  firing kick and the view widening when you dash or slide), and **Flashes**
+  Full or Reduced (muzzle flashes, explosions and the red edges when you get
+  hit).
+- **CONTROLS**: every key in the game.
 
 **Health:** everyone has 200 health. After 5 seconds without getting hit,
 health slowly comes back by itself. Most guns do less damage far away, so
@@ -102,11 +116,17 @@ picture of each of your three weapons, a Primary, a Secondary and a Melee
 (the one in your hands is raised and outlined in its rarity color). You spawn
 with the Primary in your hands.
 
-**Abilities (E):** grenades and traps are free abilities. Pick one in your
-**Loadout** (press **L** or click LOADOUT in the lobby). Press **E** to use
-it, then it recharges: the box next to the sugar packet shows a picture of it
-and drains while it recharges (Meatball 12 s, Banana Peel 14 s, Slushie 15 s,
-Bubble Gum 16 s, Watermelon 20 s).
+**Abilities (Q, E, X):** grenades and traps are free abilities, and you
+carry three, one on each of **Q**, **E** and **X**. Pick them in your
+**Loadout** (press **L**, click LOADOUT, or walk up to the lockers in the
+lobby): click ABILITY (Q), ABILITY (E) or ABILITY (X), then an ability. Each
+ability can only be on one key, so picking one that's already on another key
+swaps them. Everyone starts with Banana Peel on Q, Meatball on E and Slushie
+on X. Each one recharges on its own after you use it: the three boxes next to
+the sugar packet show a picture of each with its key, and drain while they
+recharge (Meatball 12 s, Banana Peel 14 s, Slushie 15 s, Bubble Gum 16 s,
+Watermelon 20 s). Bots carry three random ones. If you saved one ability
+before, it's on E now.
 
 Earn coins from kills (10), assists (3, see below), finishing a match (15)
 and winning (50), then press **B** to buy new food weapons and upgrade their
@@ -123,7 +143,7 @@ Weapons are sorted into pages, and every page has a free starter:
 | Primary | Assault Rifles, SMGs, Shotguns, Snipers |
 | Secondary | Pistols (and pocket shotguns), LMGs, Rocket Launchers |
 | Melee | Everything you swing |
-| Ability (free) | Grenades, Traps |
+| Abilities (free, 3 of them on Q, E, X) | Grenades, Traps |
 
 Weapons in this batch:
 
@@ -169,7 +189,7 @@ all the time (bots get two random ones):
 | 🧀 Extra Cheese | +25 max health |
 | ☕ Espresso Shot | Reload 25% faster |
 | 🍟 Fast Food | Run 8% faster |
-| 🍽️ Second Helping | Ability (E) recharges 30% faster |
+| 🍽️ Second Helping | Abilities (Q, E, X) recharge 30% faster |
 | 🍭 Sugar Rush | Sugar packet (H) recharges 35% faster |
 | 🥡 Leftovers | 40 health back for every kill |
 | ♨️ Hot Plate | Health starts coming back after 2.5 seconds instead of 5 |
@@ -225,7 +245,36 @@ ease in instead of snapping.
 Hits show a hit marker and a damage number (gold for headshots, red for the
 kill), the kill feed shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
 whoever shot you, explosions shake the screen, and dashing or sliding
-widens the view for a moment.
+widens the view for a moment (turn the shake and flashes down in
+**SETTINGS > COMFORT**).
+
+**Medals:** great plays pop up medals at the bottom of the screen, each with
+a sound, and give extra XP on top of the kill:
+
+| Medal | For | Extra XP |
+| --- | --- | --- |
+| 🍳 Well Done | Any kill | 0 |
+| 🍗 Extra Crispy | A headshot kill | 25 |
+| 🍔 Double Serving | 2 kills, each within 4 seconds of the last | 50 |
+| 🥞 Triple Stack | 3 kills like that | 75 |
+| 🍱 Full Combo | 4 or more kills like that | 100 |
+| 🍽️ Five-Course Meal | A 5 kill streak without dying | 100 |
+| 🍕 All You Can Eat | A 10 kill streak | 150 |
+| 👑 Endless Buffet | A 15 kill streak (and every 5 after) | 200 |
+| 🔔 Order Up | The first kill of the match | 50 |
+| 📦 Special Delivery | A kill from far away (90 studs or more) | 50 |
+| 🧊 Served Cold | Eating whoever ate you last | 50 |
+| ⭐ Head Chef | Eating whoever is in first place (once they have 3 kills) | 50 |
+| 🛑 Kitchen Closed | Ending someone's 5+ kill streak | 75 |
+| 🥖 Tenderized | A melee kill | 25 |
+| 🌙 Closing Time | The kill that wins the match | 100 |
+
+Change the medals, their XP and the rules (like how far away Special Delivery is) in
+`src/shared/Medals.luau`.
+
+**Killstreak meter:** on the left side of the screen. It counts your kills
+since you last got eaten, and the bar fills toward the next streak medal (5,
+10, 15), getting hotter as it goes.
 
 **Bots:** if there aren't 6 fighters, bots join the match. They look like
 normal Roblox players: each one wears a random outfit from the Roblox catalog
@@ -251,9 +300,21 @@ included; in Team Deathmatch each face has its team's color). If you're
 further down, your own spot shows at the end. On phones the bar is smaller
 and shows the top 3: tap the arrow at its end to see all 10.
 
-**When you get eaten:** you see who got you and what with, and you're back
-in 3 seconds. Or press **BACK TO LOBBY** to go shopping or change your
-loadout, then press **PLAY** (or **P**) to jump back into the match.
+**Scoreboard (hold Tab):** everyone in the match with their face, level,
+kills, deaths, assists and ping (bots included). In Team Deathmatch each team
+gets its own column with its score at the top. In the lobby between matches
+it lists everyone by level.
+
+**When you get eaten:** you see who got you, what with and how much health
+they had left, and the camera follows them over their shoulder until you're
+back in 3 seconds. If they get eaten too, it moves on to someone else. Or press
+**BACK TO LOBBY** to go shopping or change your loadout, then press **PLAY**
+(or **P**) to jump back into the match.
+
+**Watching from the lobby:** while a match is on, press **WATCH** (next to
+PLAY) in the lobby to follow the fighters over their shoulder. It starts
+with whoever is in first place. ◀ and ▶ (or the Left and Right arrow keys)
+switch who you watch, and **STOP** or **PLAY** ends it.
 
 **Saving:** coins and weapons save between visits once the game is published
 and **File > Experience Settings > Security > Enable Studio Access to API Services** is on.
@@ -272,12 +333,13 @@ All the numbers are in plain files you can edit:
 - `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down, the poses, and where the camera sits.
 - `src/shared/Perks.luau`: the perks, what they do, and their rarities.
 - `src/shared/Levels.luau`: XP for kills, assists and matches, and how much XP each level takes.
-- `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, and the colors in Settings.
+- `src/shared/Medals.luau`: the medals, their extra XP and the rules for each one.
+- `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, the colors in Settings, and the other saved settings (screen shake, flashes).
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
   extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
   comes with, because two of each washes the picture out.
-- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`), movement and weapons.
+- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the Tab scoreboard (`Scoreboard`), watching other fighters (`Spectate`, `SpectateCam`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 

@@ -4,9 +4,9 @@
 -- Each weapon has:
 --   Icon      an emoji shown in the kill feed
 --   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or
---             "Throwable". Throwables are abilities: everyone can pick one in the
---             Loadout menu for free, you throw it with E, and it recharges after
---             AbilityCooldown seconds.
+--             "Throwable". Throwables are abilities: everyone picks three in the
+--             Loadout menu for free (one each on Q, E and X), and each recharges
+--             after its AbilityCooldown seconds.
 --   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store). The class
 --             decides which page of the Loadout and Store it's on (see Pages)
 --   Faction   which restaurant makes it (gives a small bonus, see Factions below)
@@ -89,9 +89,15 @@ WeaponConfig.SlotNames = { Primary = "Primary", Secondary = "Secondary", Melee =
 -- The slots the store sells (abilities are free, so they aren't in it)
 WeaponConfig.StoreSlots = { "Primary", "Secondary", "Melee" }
 
--- The slots that go in your hotbar (keys 1, 2, 3). Your ability isn't in
--- the hotbar: you throw it with E, and the screen shows when it's ready.
+-- The slots that go in your hotbar (keys 1, 2, 3). Abilities aren't in
+-- the hotbar: you use them with Q, E and X, and the screen shows when each
+-- one is ready.
 WeaponConfig.HotbarSlots = { "Primary", "Secondary", "Melee" }
+
+-- Your three abilities (grenades and traps), one on each of these keys.
+-- Ability 1 is on Q, 2 on E and 3 on X.
+WeaponConfig.AbilityKeys = { "Q", "E", "X" }
+WeaponConfig.DefaultAbilities = { "Banana Peel", "Meatball", "Slushie" }
 
 -- Pages: the Loadout and Store show each slot's weapons one page at a time.
 -- A page holds weapons of these classes, and each page has a free starter
@@ -130,12 +136,12 @@ WeaponConfig.OneHanded = {
 	["Pocket Shotgun"] = true,
 }
 
--- What everyone has equipped until they choose something else
+-- What everyone has equipped until they choose something else (abilities
+-- are in DefaultAbilities above)
 WeaponConfig.DefaultLoadout = {
 	Primary = "Cheeseburger",
 	Secondary = "Mustard Bottle",
 	Melee = "Baguette",
-	Throwable = "Meatball",
 }
 
 WeaponConfig.Weapons = {

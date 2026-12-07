@@ -12,9 +12,11 @@
 -- same random spread, and the shots you see are the shots that count.
 --
 -- Grenades and traps are abilities, not in the hotbar: each character has
--- one (attribute ThrowableName) and throws it with E (CombatService.throw).
--- Then it recharges: attribute AbilityReadyAt is the server time
--- (workspace:GetServerTimeNow()) when it can be thrown again.
+-- three, one on each of Q, E and X (attributes Ability1Name, Ability2Name,
+-- Ability3Name), used with CombatService.throw. Then each one recharges on
+-- its own: attribute Ability<n>ReadyAt is the server time
+-- (workspace:GetServerTimeNow()) when it can be used again, and
+-- Ability<n>Total is how long that wait was.
 --
 -- F swings your melee weapon without switching to it (CombatService.quickMelee).
 --
@@ -589,29 +591,34 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, s
 	return true
 end
 
--- Give a character their ability (a grenade or trap) for this life. It's
--- ready to throw straight away.
-function CombatService.giveThrowables(character: Model, weaponName: string?)
-	local stats = if weaponName then statsByName(weaponName, 1) else nil
-	if not stats or stats.Slot ~= "Throwable" then
-		character:SetAttribute("ThrowableName", nil)
-		character:SetAttribute("AbilityReadyAt", nil)
-		return
+-- Give a character their abilities (grenades or traps) for this life, in
+-- key order (Q, E, X). They're all ready to use straight away.
+function CombatService.giveAbilities(character: Model, names: { string })
+	for slot = 1, #WeaponConfig.AbilityKeys do
+		local name = names[slot]
+		local stats = if name then statsByName(name, 1) else nil
+		if stats and stats.Slot == "Throwable" then
+			character:SetAttribute("Ability" .. slot .. "Name", stats.Name)
+			character:SetAttribute("Ability" .. slot .. "ReadyAt", 0)
+		else
+			character:SetAttribute("Ability" .. slot .. "Name", nil)
+			character:SetAttribute("Ability" .. slot .. "ReadyAt", nil)
+		end
+		character:SetAttribute("Ability" .. slot .. "Total", nil)
 	end
-	character:SetAttribute("ThrowableName", stats.Name)
-	character:SetAttribute("AbilityReadyAt", 0)
 end
 
--- Throw a grenade (or drop a trap) toward aimPoint. Returns true if it went.
-function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
+-- Use ability number slot (1 = Q, 2 = E, 3 = X): throw a grenade (or drop
+-- a trap) toward aimPoint. Returns true if it went.
+function CombatService.throw(attacker: Attacker, aimPoint: Vector3, slot: number): boolean
 	local character = attacker.Character
-	local name = character:GetAttribute("ThrowableName")
+	local name = character:GetAttribute("Ability" .. slot .. "Name")
 	if typeof(name) ~= "string" then
 		return false
 	end
 	-- Still recharging? (a little forgiving for network lag)
 	local serverNow = workspace:GetServerTimeNow()
-	if serverNow < ((character:GetAttribute("AbilityReadyAt") :: number?) or 0) - 0.3 then
+	if serverNow < ((character:GetAttribute("Ability" .. slot .. "ReadyAt") :: number?) or 0) - 0.3 then
 		return false
 	end
 	local stats = statsByName(name, 1)
@@ -637,8 +644,8 @@ function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
 	lastThrown[character] = now
 	-- Second Helping perk makes it recharge faster
 	local recharge = (stats.AbilityCooldown or 12) * ((character:GetAttribute("PerkAbility") :: number?) or 1)
-	character:SetAttribute("AbilityCooldownTotal", recharge)
-	character:SetAttribute("AbilityReadyAt", serverNow + recharge)
+	character:SetAttribute("Ability" .. slot .. "Total", recharge)
+	character:SetAttribute("Ability" .. slot .. "ReadyAt", serverNow + recharge)
 	if stats.Sound then
 		-- The thrower's computer plays its own sound
 		Vfx.sound(attacker.Player, stats.Sound, head.Position, 0.6)
@@ -807,13 +814,16 @@ function CombatService.init(remoteFolder: Folder)
 		end
 	end)
 
-	remotes.ThrowGrenade.OnServerEvent:Connect(function(player: Player, aimPoint: any)
+	remotes.ThrowGrenade.OnServerEvent:Connect(function(player: Player, aimPoint: any, slot: any)
 		if typeof(aimPoint) ~= "Vector3" or aimPoint ~= aimPoint then
+			return
+		end
+		if typeof(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > #WeaponConfig.AbilityKeys then
 			return
 		end
 		local attacker = playerAttacker(player)
 		if attacker then
-			CombatService.throw(attacker, aimPoint)
+			CombatService.throw(attacker, aimPoint, slot)
 		end
 	end)
 

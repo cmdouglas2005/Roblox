@@ -3,7 +3,7 @@
 --   MaxHealth   extra health
 --   Reload      reload time multiplier (0.75 = 25% faster)
 --   Speed       walk speed multiplier
---   Ability     ability (E) recharge time multiplier
+--   Ability     ability (Q, E, X) recharge time multiplier
 --   Sugar       sugar packet (H) recharge time multiplier
 --   KillHeal    health you get back for each kill
 --   RegenDelay  seconds before health starts coming back (normally 5)
@@ -71,7 +71,7 @@ Perks.List = {
 	},
 	["Second Helping"] = {
 		Icon = "🍽️", Order = 4, Ability = 0.7,
-		Text = function(t) return string.format("Your ability (E) recharges %d%% faster.", percent(1 - t.Ability)) end,
+		Text = function(t) return string.format("Your abilities (Q, E, X) recharge %d%% faster.", percent(1 - t.Ability)) end,
 	},
 	["Sugar Rush"] = {
 		Icon = "🍭", Order = 5, Sugar = 0.65,

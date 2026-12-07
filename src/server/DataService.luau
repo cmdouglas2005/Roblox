@@ -5,7 +5,8 @@
 --   leaderstats.Coins                 how many coins they have
 --   player attribute "Rarity_<name>"  the rarity they own of each weapon (0 = not owned).
 --                                     Spaces are left out of the name: "Rarity_KetchupBottle"
---   player attribute "Loadout_<slot>" the weapon equipped in each slot
+--   player attribute "Loadout_<slot>" the weapon equipped in each hotbar slot
+--   player attribute "Ability_1", "_2", "_3" the abilities on Q, E and X
 --   player attribute "Perk_1", "Perk_2" the passive perks picked (see Perks.luau)
 --   player attribute "PerkRarity_<name>" each perk's rarity (1 = Common)
 --   player attributes "Level", "XP", "XPNeeded" (see Levels.luau)
@@ -28,7 +29,8 @@ local rng = Random.new()
 type PlayerData = {
 	Coins: number,
 	Tiers: { [string]: number }, -- weapon name -> rarity owned (1 = Common)
-	Loadout: { [string]: string }, -- slot -> weapon name
+	Loadout: { [string]: string }, -- slot -> weapon name (Primary, Secondary, Melee)
+	Abilities: { string }, -- the three abilities, on Q, E and X
 	Perks: { string }, -- the passive perks picked, one per perk slot
 	PerkRarity: { [string]: number }, -- perk name -> rarity (1 = Common, the default)
 	Level: number,
@@ -54,6 +56,7 @@ local function defaultData(): PlayerData
 		Coins = 0,
 		Tiers = tiers,
 		Loadout = table.clone(WeaponConfig.DefaultLoadout),
+		Abilities = table.clone(WeaponConfig.DefaultAbilities),
 		Perks = table.clone(Perks.Default),
 		PerkRarity = {},
 		Level = 1,
@@ -84,8 +87,11 @@ local function publish(player: Player)
 	for name in WeaponConfig.Weapons do
 		player:SetAttribute("Rarity_" .. WeaponConfig.attributeName(name), data.Tiers[name] or 0)
 	end
-	for _, slot in WeaponConfig.Slots do
+	for _, slot in WeaponConfig.HotbarSlots do
 		player:SetAttribute("Loadout_" .. slot, data.Loadout[slot])
+	end
+	for i = 1, #WeaponConfig.AbilityKeys do
+		player:SetAttribute("Ability_" .. i, data.Abilities[i])
 	end
 	for i = 1, Perks.SlotCount do
 		player:SetAttribute("Perk_" .. i, data.Perks[i])
@@ -129,10 +135,43 @@ local function load(player: Player)
 			end
 			for slot, name in saved.Loadout or {} do
 				local weapon = WeaponConfig.Weapons[name]
-				if weapon and weapon.Slot == slot and (data.Tiers[name] or 0) > 0 then
+				if weapon and weapon.Slot == slot and slot ~= "Throwable" and (data.Tiers[name] or 0) > 0 then
 					data.Loadout[slot] = name
 				end
 			end
+			-- Abilities: three different ones. Saves from before there were
+			-- three had one ability (Loadout.Throwable): it goes on E.
+			local savedAbilities = if type(saved.Abilities) == "table" then saved.Abilities else {}
+			local oldAbility = type(saved.Loadout) == "table" and saved.Loadout.Throwable
+			if type(saved.Abilities) ~= "table" and type(oldAbility) == "string" then
+				savedAbilities = { nil, oldAbility }
+			end
+			local abilityPicks: { [number]: string } = {}
+			local abilityUsed: { [string]: boolean } = {}
+			for i = 1, #WeaponConfig.AbilityKeys do
+				local name = savedAbilities[i]
+				local weapon = if type(name) == "string" then WeaponConfig.Weapons[name] else nil
+				if weapon and weapon.Slot == "Throwable" and not abilityUsed[name] then
+					abilityPicks[i] = name
+					abilityUsed[name] = true
+				end
+			end
+			for i = 1, #WeaponConfig.AbilityKeys do
+				if not abilityPicks[i] then
+					for _, name in WeaponConfig.DefaultAbilities do
+						if not abilityUsed[name] then
+							abilityPicks[i] = name
+							abilityUsed[name] = true
+							break
+						end
+					end
+				end
+			end
+			local abilities = {}
+			for i = 1, #WeaponConfig.AbilityKeys do
+				abilities[i] = abilityPicks[i]
+			end
+			data.Abilities = abilities
 			if type(saved.Perks) == "table" then
 				-- Keep saved perks that still exist (no doubles); fill any gap
 				-- with a default (or any perk) that isn't picked yet
@@ -219,19 +258,26 @@ function DataService.changeSetting(player: Player, key: string, value: string)
 	player:SetAttribute("Setting_" .. key, value)
 end
 
--- The weapons this player takes into a match: { {Name, Rarity}, ... } in slot order
+-- The weapons this player takes into a match: { {Name, Rarity}, ... } in
+-- hotbar order (Primary, Secondary, Melee)
 function DataService.getLoadout(player: Player): { { Name: string, Rarity: number } }
 	local data = loaded[player]
 	local loadout = if data then data.Loadout else WeaponConfig.DefaultLoadout
 	local list = {}
-	for _, slot in WeaponConfig.Slots do
+	for _, slot in WeaponConfig.HotbarSlots do
 		local name = loadout[slot]
 		if name and WeaponConfig.Weapons[name] then
-			local rarity = if data and slot ~= "Throwable" then data.Tiers[name] or 1 else 1
+			local rarity = if data then data.Tiers[name] or 1 else 1
 			table.insert(list, { Name = name, Rarity = math.max(rarity, 1) })
 		end
 	end
 	return list
+end
+
+-- The three abilities this player takes into a match, in key order (Q, E, X)
+function DataService.getAbilities(player: Player): { string }
+	local data = loaded[player]
+	return table.clone(if data then data.Abilities else WeaponConfig.DefaultAbilities)
 end
 
 -- Each perk's rarity for this player (perks not in the list are Common)
@@ -298,7 +344,8 @@ end
 -- Actions from the store and loadout menus. Returns ok, message.
 --   "Buy"     buy a weapon you don't own (you get it at Common)
 --   "Upgrade" move a weapon you own up one rarity
---   "Equip"   put a weapon you own (or any ability) in its loadout slot
+--   "Equip"   put a weapon you own in its loadout slot, or any ability on
+--             ability key slotNumber (1 = Q, 2 = E, 3 = X)
 --   "Perk"    put a perk (weaponName is the perk's name) in perk slot slotNumber
 function DataService.storeAction(player: Player, action: string, weaponName: string, slotNumber: number?): (boolean, string)
 	if not DataService.inLobby(player) then
@@ -324,13 +371,22 @@ function DataService.storeAction(player: Player, action: string, weaponName: str
 		return false, "That isn't in the store."
 	end
 	if weapon.Slot == "Throwable" then
-		-- Abilities are free: everyone can pick any of them
+		-- Abilities are free: everyone can pick any three of them
 		if action ~= "Equip" then
-			return false, "Abilities are free. Pick one in your Loadout."
+			return false, "Abilities are free. Pick them in your Loadout."
 		end
-		data.Loadout.Throwable = weaponName
+		local slot = slotNumber or 2
+		if slot ~= math.floor(slot) or slot < 1 or slot > #WeaponConfig.AbilityKeys then
+			return false, "That ability key doesn't exist."
+		end
+		-- Already on another key? Swap them.
+		local other = table.find(data.Abilities, weaponName)
+		if other and other ~= slot then
+			data.Abilities[other] = data.Abilities[slot]
+		end
+		data.Abilities[slot] = weaponName
 		publish(player)
-		return true, weaponName .. " is your ability for your next life."
+		return true, string.format("%s is on %s for your next life.", weaponName, WeaponConfig.AbilityKeys[slot])
 	end
 	local owned = data.Tiers[weaponName] or 0
 	local currency = GameConfig.CurrencyName

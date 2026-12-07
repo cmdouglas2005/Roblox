@@ -1,4 +1,4 @@
--- Medals: little badges that pop up under your crosshair when you get a
+-- Medals: little badges that pop up at the bottom of the screen when you get a
 -- kill, for great plays like a headshot, two kills in a row or getting back
 -- at whoever ate you last. Each medal also gives bonus XP.
 --

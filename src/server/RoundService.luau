@@ -402,18 +402,16 @@ function RoundService.pickSpawn(forModel: Model?): CFrame
 end
 
 -- Primary, Secondary and Melee go in the hotbar (keys 1-3), and you start
--- with the Primary in your hands. The ability (a grenade or trap) isn't in
--- the hotbar: it's thrown with E. Perks switch on here too.
+-- with the Primary in your hands. The three abilities (grenades and traps)
+-- aren't in the hotbar: they're used with Q, E and X. Perks switch on here too.
 local function giveLoadout(player: Player, character: Model)
 	local backpack = player:WaitForChild("Backpack")
 	local primary: Tool? = nil
 	local perks = CombatService.applyPerks(character, DataService.getPerks(player), DataService.getPerkRarities(player))
-	CombatService.giveThrowables(character, nil)
+	CombatService.giveAbilities(character, DataService.getAbilities(player))
 	for _, item in DataService.getLoadout(player) do
 		local weapon = WeaponConfig.Weapons[item.Name]
-		if weapon.Slot == "Throwable" then
-			CombatService.giveThrowables(character, item.Name)
-		elseif table.find(WeaponConfig.HotbarSlots, weapon.Slot) then
+		if table.find(WeaponConfig.HotbarSlots, weapon.Slot) then
 			local tool = WeaponFactory.build(item.Name, item.Rarity, perks)
 			if tool then
 				tool.Parent = backpack

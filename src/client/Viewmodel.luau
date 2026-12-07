@@ -6,8 +6,9 @@
 -- tilts when you slide and pulls back from walls. Each food is used like the
 -- real thing (shared/WeaponUse): bottles squish when you squeeze them,
 -- fries and nuggets are thrown by your right hand from the box in your left,
--- popcorn gets tossed, salt gets shaken, a pizza spins. When you press E, your
--- left hand brings up the grenade and throws it while the weapon dips.
+-- popcorn gets tossed, salt gets shaken, a pizza spins. When you use an
+-- ability (Q, E or X), your left hand brings up the grenade and throws it
+-- while the weapon dips.
 -- Hold right-click to aim down sights: the weapon comes up to the middle of
 -- the screen. The real weapon in your character's hand is hidden on your
 -- own screen.

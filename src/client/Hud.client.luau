@@ -3,9 +3,11 @@
 --           pouring bar, assist popups (the crosshair is Crosshair.client.luau)
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
 --   Corners: health, coins, level and XP, ammo, round timer, kill feed,
---            controls list (K); a LEVEL UP banner with the perk you rolled
---   Bottom: the sugar packet ability (H) and your ability (E: a grenade or
---           trap), with their cooldowns
+--            controls list (first 12 s); a LEVEL UP banner with the perk you rolled
+--   Bottom: the sugar packet ability (H) and your three abilities (Q, E
+--           and X: grenades and traps), with their cooldowns, and medals
+--           for great plays above them
+--   Left:   the killstreak meter
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -826,64 +828,87 @@ local sugarTime = label({
 })
 local sugarWasReady = true
 
----------------------------------------------------------------- Ability (bottom middle, right of the weapons)
+---------------------------------------------------------------- Abilities (bottom middle, right of the weapons)
 
+-- Three boxes, one for each ability key (Q, E, X): a picture of it, and a
+-- shade that drains while it recharges
 local GRENADE_ORANGE = Color3.fromRGB(255, 170, 60)
-local grenadeBox = box({
-	Size = UDim2.fromOffset(74, 74),
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 201, 1, -20), -- right of the weapon pictures (Hotbar)
-	BackgroundColor3 = Color3.fromRGB(255, 248, 238),
-	BackgroundTransparency = 0.1,
-})
-corner(grenadeBox, UDim.new(0, 14))
-local grenadeStroke = outlineStroke(grenadeBox, 3, GRENADE_ORANGE)
-local grenadeIcon = Instance.new("ViewportFrame")
-grenadeIcon.Size = UDim2.fromOffset(52, 46)
-grenadeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-grenadeIcon.Position = UDim2.fromScale(0.5, 0.4)
-WeaponPicture.setup(grenadeIcon)
-grenadeIcon.Parent = grenadeBox
-local grenadeShown: string? = nil
-local grenadeName = label({
-	Size = UDim2.new(1, -4, 0, 16),
-	Position = UDim2.new(0, 2, 1, -18),
-	Text = "",
-	TextSize = 13,
-	TextScaled = true,
-	TextColor3 = Color3.fromRGB(190, 110, 30),
-	TextStrokeTransparency = 1,
-	Parent = grenadeBox,
-})
-local grenadeKey = label({
-	Size = UDim2.fromOffset(22, 22),
-	Position = UDim2.fromOffset(-6, -6),
-	BackgroundTransparency = 0,
-	BackgroundColor3 = Color3.fromRGB(40, 35, 45),
-	Text = "E",
-	TextSize = 15,
-	TextStrokeTransparency = 1,
-	ZIndex = 3,
-	Parent = grenadeBox,
-})
-corner(grenadeKey, UDim.new(0, 6))
-local grenadeShade = box({
-	Size = UDim2.fromScale(1, 0),
-	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
-	BackgroundTransparency = 0.35,
-	ZIndex = 2,
-	Parent = grenadeBox,
-})
-corner(grenadeShade, UDim.new(0, 14))
-local grenadeTime = label({
-	Size = UDim2.fromScale(1, 1),
-	Text = "",
-	TextSize = 30,
-	TextStrokeTransparency = 0,
-	ZIndex = 3,
-	Parent = grenadeBox,
-})
-local grenadeWasReady = true
+type AbilityBox = {
+	Box: Frame,
+	Stroke: UIStroke,
+	Icon: ViewportFrame,
+	Name: TextLabel,
+	Shade: Frame,
+	Time: TextLabel,
+	Shown: string?,
+	WasReady: boolean,
+}
+local abilityBoxes: { AbilityBox } = {}
+for slot, key in WeaponConfig.AbilityKeys do
+	local abilityBox = box({
+		Size = UDim2.fromOffset(74, 74),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 201 + (slot - 1) * 82, 1, -20), -- right of the weapon pictures (Hotbar)
+		BackgroundColor3 = Color3.fromRGB(255, 248, 238),
+		BackgroundTransparency = 0.1,
+	})
+	corner(abilityBox, UDim.new(0, 14))
+	local stroke = outlineStroke(abilityBox, 3, GRENADE_ORANGE)
+	local icon = Instance.new("ViewportFrame")
+	icon.Size = UDim2.fromOffset(52, 46)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.4)
+	WeaponPicture.setup(icon)
+	icon.Parent = abilityBox
+	local nameLabel = label({
+		Size = UDim2.new(1, -4, 0, 16),
+		Position = UDim2.new(0, 2, 1, -18),
+		Text = "",
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(190, 110, 30),
+		TextStrokeTransparency = 1,
+		Parent = abilityBox,
+	})
+	local keyLabel = label({
+		Size = UDim2.fromOffset(22, 22),
+		Position = UDim2.fromOffset(-6, -6),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color3.fromRGB(40, 35, 45),
+		Text = key,
+		TextSize = 15,
+		TextStrokeTransparency = 1,
+		ZIndex = 3,
+		Parent = abilityBox,
+	})
+	corner(keyLabel, UDim.new(0, 6))
+	local shade = box({
+		Size = UDim2.fromScale(1, 0),
+		BackgroundColor3 = Color3.fromRGB(20, 15, 25),
+		BackgroundTransparency = 0.35,
+		ZIndex = 2,
+		Parent = abilityBox,
+	})
+	corner(shade, UDim.new(0, 14))
+	local timeLabel = label({
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		TextSize = 30,
+		TextStrokeTransparency = 0,
+		ZIndex = 3,
+		Parent = abilityBox,
+	})
+	table.insert(abilityBoxes, {
+		Box = abilityBox,
+		Stroke = stroke,
+		Icon = icon,
+		Name = nameLabel,
+		Shade = shade,
+		Time = timeLabel,
+		Shown = nil,
+		WasReady = true,
+	})
+end
 
 ---------------------------------------------------------------- Weapon and ammo (bottom right)
 
@@ -1081,36 +1106,38 @@ local function updateFrame(dt: number)
 		pourFill.Size = UDim2.fromScale(math.clamp((now - FpsState.pourStarted) / GameConfig.Sugar.PourTime, 0, 1), 1)
 	end
 
-	-- Ability (E): a picture of it, and a shade that drains while it recharges
-	local throwableName = if character then character:GetAttribute("ThrowableName") else nil
-	grenadeBox.Visible = alive and not inLobby and typeof(throwableName) == "string"
-	if grenadeBox.Visible then
-		local name = throwableName :: string
-		if grenadeShown ~= name then
-			grenadeShown = name
-			WeaponPicture.show(grenadeIcon, name, 1, 1.15)
+	-- Abilities (Q, E, X): each one's picture, and a shade that drains while it recharges
+	for slot, ability in abilityBoxes do
+		local abilityName = if character then character:GetAttribute("Ability" .. slot .. "Name") else nil
+		ability.Box.Visible = alive and not inLobby and typeof(abilityName) == "string"
+		if ability.Box.Visible then
+			local name = abilityName :: string
+			if ability.Shown ~= name then
+				ability.Shown = name
+				WeaponPicture.show(ability.Icon, name, 1, 1.15)
+			end
+			ability.Name.Text = string.upper(name)
+			local weapon = WeaponConfig.Weapons[name]
+			local abilityReadyAt = (character :: Model):GetAttribute("Ability" .. slot .. "ReadyAt") or 0
+			local abilityLeft = math.max(0, abilityReadyAt - serverNow)
+			local abilityReady = abilityLeft <= 0
+			-- (the Second Helping perk makes the whole wait shorter)
+			local total = ((character :: Model):GetAttribute("Ability" .. slot .. "Total") :: number?) or (weapon and weapon.AbilityCooldown) or 12
+			ability.Shade.Size = UDim2.fromScale(1, if abilityReady then 0 else math.clamp(abilityLeft / total, 0, 1))
+			ability.Time.Text = if abilityReady then "" else tostring(math.ceil(abilityLeft))
+			ability.Stroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
+			if abilityReady and not ability.WasReady then
+				-- Ready again: a little pop
+				local pop = Instance.new("UIScale")
+				pop.Scale = 1.25
+				pop.Parent = ability.Box
+				tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+				task.delay(0.3, function()
+					pop:Destroy()
+				end)
+			end
+			ability.WasReady = abilityReady
 		end
-		grenadeName.Text = string.upper(name)
-		local weapon = WeaponConfig.Weapons[name]
-		local abilityReadyAt = (character :: Model):GetAttribute("AbilityReadyAt") or 0
-		local abilityLeft = math.max(0, abilityReadyAt - serverNow)
-		local abilityReady = abilityLeft <= 0
-		-- (the Second Helping perk makes the whole wait shorter)
-		local total = ((character :: Model):GetAttribute("AbilityCooldownTotal") :: number?) or (weapon and weapon.AbilityCooldown) or 12
-		grenadeShade.Size = UDim2.fromScale(1, if abilityReady then 0 else math.clamp(abilityLeft / total, 0, 1))
-		grenadeTime.Text = if abilityReady then "" else tostring(math.ceil(abilityLeft))
-		grenadeStroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
-		if abilityReady and not grenadeWasReady then
-			-- Ready again: a little pop
-			local pop = Instance.new("UIScale")
-			pop.Scale = 1.25
-			pop.Parent = grenadeBox
-			tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-			task.delay(0.3, function()
-				pop:Destroy()
-			end)
-		end
-		grenadeWasReady = abilityReady
 	end
 
 	-- Weapon name and ammo

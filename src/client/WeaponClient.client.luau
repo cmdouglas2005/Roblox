@@ -78,7 +78,7 @@ updateCameraMode()
 local Sugar = GameConfig.Sugar
 local QUICK_MELEE_TIME = GameConfig.QuickMeleeTime
 local THROW_TIME = 0.5 -- how long the throw takes (you can't shoot meanwhile)
-local THROW_RELEASE = 0.22 -- seconds after pressing E that the food leaves your hand
+local THROW_RELEASE = 0.22 -- seconds after pressing Q, E or X that the food leaves your hand
 
 local holdingFire = false
 local currentStats: any = nil -- numbers for the weapon in your hands
@@ -368,17 +368,18 @@ local function setAimHeld(held: boolean)
 	FpsState.aimHeld = held
 end
 
----------------------------------------------------------------- Ability (E)
+---------------------------------------------------------------- Abilities (Q, E, X)
 
 local lastThrow = 0
-local function throw()
+-- Use ability number slot (1 = Q, 2 = E, 3 = X)
+local function throw(slot: number)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not humanoid or humanoid.Health <= 0 then
 		return
 	end
-	local name = character:GetAttribute("ThrowableName")
-	local readyAt = (character:GetAttribute("AbilityReadyAt") :: number?) or 0
+	local name = character:GetAttribute("Ability" .. slot .. "Name")
+	local readyAt = (character:GetAttribute("Ability" .. slot .. "ReadyAt") :: number?) or 0
 	if typeof(name) ~= "string" or workspace:GetServerTimeNow() < readyAt then
 		ClientVfx.sound("rbxasset://sounds/electronicpingshort.wav", nil, 0.25, 0.5) -- still recharging
 		return
@@ -398,7 +399,7 @@ local function throw()
 	task.delay(THROW_RELEASE, function()
 		local stillAlive = humanoid.Health > 0 and humanoid:IsDescendantOf(workspace)
 		if stillAlive then
-			throwGrenade:FireServer(getAimPoint(stats.Range or 200))
+			throwGrenade:FireServer(getAimPoint(stats.Range or 200), slot)
 			ClientVfx.sound(stats.Sound, nil, 0.5, 1)
 			CameraFx.kick(0.6, 0)
 		end
@@ -663,19 +664,28 @@ end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
 ContextActionService:SetTitle("Sugar", "Sugar")
 ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
 
--- E (or the Throw button on phones, or D-pad right) uses your ability.
--- In the lobby E is left for the walk-up prompts (Store and Loadout).
-ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
-	if not inArena() then
-		return Enum.ContextActionResult.Pass
-	end
-	if state == Enum.UserInputState.Begin then
-		throw()
-	end
-	return Enum.ContextActionResult.Sink
-end, true, Enum.KeyCode.E, Enum.KeyCode.DPadRight)
-ContextActionService:SetTitle("Throw", "Throw")
-ContextActionService:SetPosition("Throw", UDim2.new(1, -240, 1, -160))
+-- Q, E and X (or their buttons on phones, or the D-pad left, right and
+-- down) use your three abilities. In the lobby they're left alone, so E
+-- works on the walk-up prompts (Store and Loadout).
+local ABILITY_BUTTONS = {
+	{ Key = Enum.KeyCode.Q, Pad = Enum.KeyCode.DPadLeft, Position = UDim2.new(1, -310, 1, -195) },
+	{ Key = Enum.KeyCode.E, Pad = Enum.KeyCode.DPadRight, Position = UDim2.new(1, -240, 1, -160) },
+	{ Key = Enum.KeyCode.X, Pad = Enum.KeyCode.DPadDown, Position = UDim2.new(1, -240, 1, -230) },
+}
+for slot, button in ABILITY_BUTTONS do
+	local action = "Ability" .. slot
+	ContextActionService:BindAction(action, function(_, state: Enum.UserInputState)
+		if not inArena() then
+			return Enum.ContextActionResult.Pass
+		end
+		if state == Enum.UserInputState.Begin then
+			throw(slot)
+		end
+		return Enum.ContextActionResult.Sink
+	end, true, button.Key, button.Pad)
+	ContextActionService:SetTitle(action, WeaponConfig.AbilityKeys[slot])
+	ContextActionService:SetPosition(action, button.Position)
+end
 
 -- F (or the Melee button on phones, or the right stick click) swings your
 -- melee weapon without switching to it

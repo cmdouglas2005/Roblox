@@ -50,6 +50,7 @@ type BotInfo = {
 	Skill: number,
 	Team: string?, -- in team matches
 	Loadout: { { Name: string, Rarity: number } },
+	Abilities: { string }, -- three different random abilities (Q, E, X)
 	Perks: { string }, -- two random passive perks
 	PerkRarity: { [string]: number }, -- and their rarities
 	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
@@ -74,7 +75,7 @@ local function randomSkill(): number
 	return last.Min + math.random() * (last.Max - last.Min)
 end
 
--- One random weapon for each slot: Primary, Secondary, Melee and an ability
+-- One random weapon for each hotbar slot: Primary, Secondary and Melee
 local function randomLoadout(): { { Name: string, Rarity: number } }
 	local bySlot: { [string]: { string } } = {}
 	for name, weapon in WeaponConfig.Weapons do
@@ -82,7 +83,7 @@ local function randomLoadout(): { { Name: string, Rarity: number } }
 		table.insert(bySlot[weapon.Slot], name)
 	end
 	local loadout = {}
-	for _, slot in WeaponConfig.Slots do
+	for _, slot in WeaponConfig.HotbarSlots do
 		local options = bySlot[slot]
 		if options and #options > 0 then
 			table.sort(options) -- same order every time, so random picks are fair
@@ -90,6 +91,22 @@ local function randomLoadout(): { { Name: string, Rarity: number } }
 		end
 	end
 	return loadout
+end
+
+-- Three different random abilities (grenades and traps)
+local function randomAbilities(): { string }
+	local options = {}
+	for name, weapon in WeaponConfig.Weapons do
+		if weapon.Slot == "Throwable" then
+			table.insert(options, name)
+		end
+	end
+	table.sort(options) -- same order every time, so random picks are fair
+	local picked = {}
+	for _ = 1, math.min(#WeaponConfig.AbilityKeys, #options) do
+		table.insert(picked, table.remove(options, math.random(1, #options)) :: string)
+	end
+	return picked
 end
 
 -- Two different random perks
@@ -326,8 +343,6 @@ local function think(model: Model, info: BotInfo)
 	end
 	equip("Primary")
 
-	local throwableName = model:GetAttribute("ThrowableName")
-	local throwable = if typeof(throwableName) == "string" then WeaponConfig.Weapons[throwableName] else nil
 	local nextThrowCheck = 0
 
 	local target: Model? = nil
@@ -379,20 +394,27 @@ local function think(model: Model, info: BotInfo)
 
 			-- Now and then throw a grenade at someone in the middle distance
 			-- (or drop a trap when they get close), aiming high so it arcs
-			-- onto them
-			local abilityReady = workspace:GetServerTimeNow() >= ((model:GetAttribute("AbilityReadyAt") :: number?) or 0)
-			if throwable and now >= nextThrowCheck and abilityReady and now - seenSince >= reaction then
+			-- onto them. Each of its three abilities recharges on its own.
+			if now >= nextThrowCheck and now - seenSince >= reaction then
 				nextThrowCheck = now + 1
-				local inRange = if throwable.Kind == "trap" then distance < 15 else distance > 20 and distance < 60
-				if inRange and math.random() < 0.12 + skill * 0.25 then
-					local flightTime = distance / (throwable.Speed or 70)
-					local gravity = workspace.Gravity * (throwable.GravityScale or 1)
-					local drop = math.max(0, 0.5 * gravity * flightTime * flightTime - 12 * flightTime)
-					local miss = aimError * (distance / 50)
-					local lob = targetRoot.Position
-						+ Vector3.new(0, drop, 0)
-						+ Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2 * miss
-					CombatService.throw(attacker, lob)
+				local serverNow = workspace:GetServerTimeNow()
+				for slot = 1, #WeaponConfig.AbilityKeys do
+					local abilityName = model:GetAttribute("Ability" .. slot .. "Name")
+					local ability = if typeof(abilityName) == "string" then WeaponConfig.Weapons[abilityName] else nil
+					local ready = serverNow >= ((model:GetAttribute("Ability" .. slot .. "ReadyAt") :: number?) or 0)
+					local inRange = ability ~= nil
+						and (if ability.Kind == "trap" then distance < 15 else distance > 20 and distance < 60)
+					if ability and ready and inRange and math.random() < 0.12 + skill * 0.25 then
+						local flightTime = distance / (ability.Speed or 70)
+						local gravity = workspace.Gravity * (ability.GravityScale or 1)
+						local drop = math.max(0, 0.5 * gravity * flightTime * flightTime - 12 * flightTime)
+						local miss = aimError * (distance / 50)
+						local lob = targetRoot.Position
+							+ Vector3.new(0, drop, 0)
+							+ Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2 * miss
+						CombatService.throw(attacker, lob, slot)
+						break -- one at a time
+					end
 				end
 			end
 
@@ -521,17 +543,13 @@ local function spawnBot(info: BotInfo)
 		stashes[model] = nil
 		stash:Destroy()
 	end)
-	-- Hotbar weapons wait in the stash; grenades are carried (thrown with CombatService.throw)
+	-- Hotbar weapons wait in the stash; abilities are carried (used with CombatService.throw)
 	local perks = CombatService.applyPerks(model, info.Perks, info.PerkRarity)
+	CombatService.giveAbilities(model, info.Abilities)
 	for _, item in info.Loadout do
-		local weapon = WeaponConfig.Weapons[item.Name]
-		if weapon and weapon.Slot == "Throwable" then
-			CombatService.giveThrowables(model, item.Name)
-		else
-			local tool = WeaponFactory.build(item.Name, item.Rarity, perks)
-			if tool then
-				tool.Parent = stash
-			end
+		local tool = WeaponFactory.build(item.Name, item.Rarity, perks)
+		if tool then
+			tool.Parent = stash
 		end
 	end
 
@@ -560,6 +578,7 @@ function BotService.fill(count: number)
 			Skill = randomSkill(),
 			Team = RoundService.pickTeam(name),
 			Loadout = randomLoadout(),
+			Abilities = randomAbilities(),
 			Perks = randomPerks(),
 			PerkRarity = {},
 			Outfit = nil,
