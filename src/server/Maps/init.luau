@@ -6,9 +6,12 @@
 --   Name         shown on the vote pads and the screen
 --   build(folder) builds the map and returns { Spawns = {...}, Pickups = {...} }
 --   Lighting     (optional) lighting settings, e.g. { ClockTime = 17.7 } for sunset
+--   Fighters     (optional) bots fill the match up to this many fighters
+--                (GameConfig.FillWithBotsTo if left out)
 
 return {
 	require(script.FoodCourt),
 	require(script.Kitchen),
 	require(script.Rooftop),
+	require(script.Mall),
 }

@@ -387,12 +387,12 @@ task.spawn(function()
 	update()
 end)
 
----------------------------------------------------------------- Sugar ability (bottom middle)
+---------------------------------------------------------------- Sugar ability (bottom, left of the weapons)
 
 local sugarBox = box({
 	Size = UDim2.fromOffset(74, 74),
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, -44, 1, -20),
+	Position = UDim2.new(0.5, -201, 1, -20), -- left of the weapon pictures (Hotbar)
 	BackgroundColor3 = Color3.fromRGB(255, 245, 250),
 	BackgroundTransparency = 0.1,
 })
@@ -454,7 +454,7 @@ local GRENADE_ORANGE = Color3.fromRGB(255, 170, 60)
 local grenadeBox = box({
 	Size = UDim2.fromOffset(74, 74),
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 44, 1, -20),
+	Position = UDim2.new(0.5, 201, 1, -20), -- right of the weapon pictures (Hotbar)
 	BackgroundColor3 = Color3.fromRGB(255, 248, 238),
 	BackgroundTransparency = 0.1,
 })
@@ -531,15 +531,18 @@ local ammoLabel = label({
 	Text = "",
 })
 
--- Controls help (bottom right)
-label({
-	Size = UDim2.fromOffset(470, 80),
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -20, 1, -20),
+-- Controls help (left side): shown in the lobby and for the first few
+-- seconds of each life, so it doesn't clutter the fight
+local HELP_SECONDS = 8
+local lastSpawn = os.clock()
+local controlsHelp = label({
+	Size = UDim2.fromOffset(520, 80),
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 20, 0.5, 30),
 	TextSize = 15,
-	TextXAlignment = Enum.TextXAlignment.Right,
+	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTransparency = 0.2,
-	Text = "1-3 or scroll: weapons   Click: fire   R: reload   Right-click: zoom\n"
+	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons\n"
 		.. "G: throw grenade   H: sugar heal   Shift: dash   Space in air: double jump\n"
 		.. "Hold C/Ctrl: crouch (slide when running)   Z: lie down   B: store (lobby)   V: vote",
 })
@@ -561,12 +564,15 @@ local function updateFrame(dt: number)
 
 	-- Crosshair opens to show the weapon's spread, plus a kick when shooting
 	FpsState.bloom *= math.exp(-dt * 6)
-	local scoped = FpsState.zoomed and stats ~= nil and stats.Zoom == true
+	-- Aiming down sights: just the dot (snipers get the scope once it's up)
+	local aimAmount = FpsState.aimAmount
+	local scoped = FpsState.aiming and stats ~= nil and stats.Zoom == true and aimAmount > 0.85
 	scope.Visible = scoped and alive
 	crosshair.Visible = alive and stats ~= nil and not scoped
 	if stats then
-		local lines = stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
-		local gap = 5 + spreadPixels(stats.Spread or 0) + FpsState.bloom * 14
+		local gun = stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
+		local lines = gun and aimAmount < 0.5
+		local gap = 5 + spreadPixels(WeaponConfig.shotSpread(stats, FpsState.aiming)) + FpsState.bloom * 14
 		lineTop.Visible = lines
 		lineBottom.Visible = lines
 		lineLeft.Visible = lines
@@ -656,6 +662,11 @@ local function updateFrame(dt: number)
 		healthText.Text = "HP " .. math.ceil(humanoid.Health)
 	end
 
+	-- Lobby: the vote menu sits at the bottom, so the ability boxes hide
+	local inLobby = ReplicatedStorage:GetAttribute("RoundState") == "Intermission"
+	sugarBox.Visible = alive and not inLobby
+	controlsHelp.Visible = inLobby or now - lastSpawn < HELP_SECONDS
+
 	-- Sugar ability: cooldown shade and seconds
 	local readyAt = if character then character:GetAttribute("SugarReadyAt") or 0 else 0
 	local left = math.max(0, readyAt - serverNow)
@@ -683,7 +694,7 @@ local function updateFrame(dt: number)
 	-- Grenades left
 	local throwableName = if character then character:GetAttribute("ThrowableName") else nil
 	local throwables = if character then (character:GetAttribute("Throwables") :: number?) or 0 else 0
-	grenadeBox.Visible = alive and typeof(throwableName) == "string"
+	grenadeBox.Visible = alive and not inLobby and typeof(throwableName) == "string"
 	if grenadeBox.Visible then
 		local weapon = WeaponConfig.Weapons[throwableName :: string]
 		local look = weapon and weapon.Look
@@ -730,6 +741,7 @@ end
 RunService.RenderStepped:Connect(updateFrame)
 
 player.CharacterAdded:Connect(function()
+	lastSpawn = os.clock()
 	streak = 0
 	damageFlash = 0
 	trailFraction = 1
@@ -804,7 +816,9 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 	feedCount += 1
 	local text
 	if killerName then
-		text = string.format("%s  [%s]  %s", killerName, weaponName or "food", victimName)
+		local weapon = weaponName and WeaponConfig.Weapons[weaponName]
+		local icon = if weapon and weapon.Icon then weapon.Icon else "🍴"
+		text = string.format("%s  %s  %s", killerName, icon, victimName)
 	else
 		text = victimName .. " got eaten"
 	end

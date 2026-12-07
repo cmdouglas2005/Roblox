@@ -2,15 +2,17 @@
 -- Locks the camera to first person, aims from the middle of the screen,
 -- draws your shots the instant you click, and tells the server you fired.
 --   Click            fire
+--   Right-click      aim down sights (hold). How far it zooms depends on the
+--                    weapon (WeaponConfig.AimByClass); the sniper uses its scope.
 --   1-3 or scroll    switch weapons (Primary, Secondary, Melee)
 --   R                reload
---   Right-click      zoom (sniper)
 --   G                throw a grenade (or drop a trap)
 --   H                pour a sugar packet into your mouth to heal
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -32,11 +34,11 @@ local player = Players.LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 local Sugar = GameConfig.Sugar
-local SCOPED_SENSITIVITY = 0.35 -- slower aiming while zoomed in
 local THROW_TIME = 0.5 -- how long the throw takes (you can't shoot meanwhile)
 local THROW_RELEASE = 0.22 -- seconds after pressing G that the food leaves your hand
 
 local holdingFire = false
+local currentStats: any = nil -- numbers for the weapon in your hands
 local lastFired: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
 local predictedAmmo: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
 local seedMaker = Random.new()
@@ -112,8 +114,6 @@ local function startSugar()
 		return -- still on cooldown (the screen shows how long)
 	end
 	holdingFire = false
-	FpsState.zoomed = false
-	UserInputService.MouseDeltaSensitivity = 1
 	FpsState.pouring = true
 	local started = os.clock()
 	FpsState.pourStarted = started
@@ -129,6 +129,13 @@ end
 
 ---------------------------------------------------------------- Firing
 
+-- True if you're using a mouse and the left button isn't down
+local function fireButtonReleased(): boolean
+	local last = UserInputService:GetLastInputType()
+	local usingMouse = last == Enum.UserInputType.Keyboard or string.sub(last.Name, 1, 5) == "Mouse"
+	return usingMouse and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+end
+
 local function shotParams(): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -138,14 +145,15 @@ end
 
 -- Draw one shot right away. The server uses the same seed, so these are
 -- the same pellets it checks for hits.
-local function drawHitscan(stats, origin: Vector3, direction: Vector3, seed: number)
+local function drawHitscan(stats, origin: Vector3, direction: Vector3, seed: number, aiming: boolean)
 	local rng = Random.new(seed)
 	local params = shotParams()
+	local spread = WeaponConfig.shotSpread(stats, aiming)
 	local color = stats.ProjectileColor or Color3.new(1, 1, 1)
 	local muzzle = Viewmodel.muzzlePosition() or (origin + direction * 1.5 - Vector3.new(0, 0.4, 0))
 	ClientVfx.muzzleFlash(muzzle, color, 0.6)
 	for _ = 1, stats.Pellets or 1 do
-		local dir = WeaponConfig.spreadDirection(origin, direction, stats.Spread or 0, rng)
+		local dir = WeaponConfig.spreadDirection(origin, direction, spread, rng)
 		local result = workspace:Raycast(origin, dir * stats.Range, params)
 		local hitPosition = if result then result.Position else origin + dir * stats.Range
 		ClientVfx.tracer(muzzle, hitPosition, color, if stats.Pellets then 0.06 else 0.1)
@@ -163,8 +171,9 @@ local function feelShot(stats)
 	local weight = math.clamp((stats.Damage or 10) * (stats.Pellets or 1) / 100, 0.08, 1.2)
 	Viewmodel.onFire(stats)
 	if stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable") then
-		CameraFx.kick(0.35 + 2.6 * weight, (math.random() - 0.5) * 1.2 * weight)
-		FpsState.bloom = math.min(1, FpsState.bloom + 0.15 + 0.5 * weight)
+		local steady = if FpsState.aiming then 0.6 else 1 -- less kick while aiming down sights
+		CameraFx.kick((0.35 + 2.6 * weight) * steady, (math.random() - 0.5) * 1.2 * weight * steady)
+		FpsState.bloom = math.min(1, FpsState.bloom + (0.15 + 0.5 * weight) * steady)
 	end
 end
 
@@ -182,21 +191,22 @@ local function fire(tool: Tool, stats)
 	end
 	local direction = offset.Unit
 	local seed = seedMaker:NextInteger(1, 2 ^ 30)
-	fireWeapon:FireServer(tool.Name, aimPoint, seed)
+	local aiming = FpsState.aiming
+	fireWeapon:FireServer(tool.Name, aimPoint, seed, aiming)
 
 	FpsState.lastShot = os.clock()
 	feelShot(stats)
 	ClientVfx.sound(stats.Sound, nil, 0.5, 0.95 + math.random() * 0.1)
 
 	if stats.Kind == "hitscan" then
-		drawHitscan(stats, origin, direction, seed)
+		drawHitscan(stats, origin, direction, seed, aiming)
 		for k = 2, stats.Burst or 1 do
 			task.delay((k - 1) * (stats.BurstDelay or 0.06), function()
 				local burstHead = character:FindFirstChild("Head") :: BasePart?
 				if FpsState.tool ~= tool or not burstHead then
 					return
 				end
-				drawHitscan(stats, burstHead.Position, direction, seed + k - 1)
+				drawHitscan(stats, burstHead.Position, direction, seed + k - 1, aiming)
 				feelShot(stats)
 				ClientVfx.sound(stats.Sound, nil, 0.5, 1)
 			end)
@@ -264,11 +274,38 @@ local function tryFire(tool: Tool)
 	end
 end
 
----------------------------------------------------------------- Zoom
+---------------------------------------------------------------- Aiming down sights
 
-local function setZoom(on: boolean)
-	FpsState.zoomed = on
-	UserInputService.MouseDeltaSensitivity = if on then SCOPED_SENSITIVITY else 1
+-- You aim while the button is held, with a weapon that can aim, unless your
+-- hands are busy (reloading, throwing, pouring sugar)
+local function canAim(): boolean
+	local tool = FpsState.tool
+	local stats = currentStats
+	if not tool or not stats or not stats.AimFov then
+		return false
+	end
+	if FpsState.pouring or os.clock() < FpsState.throwingUntil or tool:GetAttribute("Reloading") then
+		return false
+	end
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and humanoid.Health > 0
+end
+
+local baseFovTan = math.tan(math.rad(GameConfig.FieldOfView / 2))
+RunService.RenderStepped:Connect(function()
+	local aiming = FpsState.aimHeld and canAim()
+	FpsState.aiming = aiming
+	if aiming then
+		FpsState.aimFov = currentStats.AimFov
+	end
+	-- Turning slows down as you zoom in, so aiming feels the same
+	UserInputService.MouseDeltaSensitivity = if aiming
+		then math.tan(math.rad(FpsState.aimFov / 2)) / baseFovTan
+		else 1
+end)
+
+local function setAimHeld(held: boolean)
+	FpsState.aimHeld = held
 end
 
 ---------------------------------------------------------------- Throwing (G)
@@ -296,7 +333,6 @@ local function throw()
 	end
 	lastThrow = now
 	cancelSugar()
-	setZoom(false)
 	FpsState.throwingUntil = now + THROW_TIME
 	Viewmodel.throwFood(stats, THROW_TIME, THROW_RELEASE)
 	task.delay(THROW_RELEASE, function()
@@ -317,9 +353,8 @@ local function onToolEquipped(tool: Tool)
 		return
 	end
 	cancelSugar()
-	setZoom(false)
 	FpsState.tool = tool
-	FpsState.zoomFov = stats.ZoomFov or 30
+	currentStats = stats
 	Viewmodel.setTool(tool)
 
 	-- We play our own fire sound instantly, so mute the one from the server
@@ -355,6 +390,9 @@ local function onToolEquipped(tool: Tool)
 			while holdingFire and FpsState.tool == tool do
 				tryFire(tool)
 				task.wait()
+				if fireButtonReleased() then
+					holdingFire = false -- the "let go" got lost (it happens over menus)
+				end
 			end
 		else
 			tryFire(tool)
@@ -370,10 +408,10 @@ local function onToolEquipped(tool: Tool)
 		if FpsState.tool == tool then
 			FpsState.tool = nil
 			FpsState.ammo = nil
+			currentStats = nil
 			Viewmodel.setTool(nil)
 		end
 		cancelSugar()
-		setZoom(false)
 		for _, connection in connections do
 			connection:Disconnect()
 		end
@@ -386,8 +424,9 @@ local function onCharacterAdded(character: Model)
 	FpsState.ammo = nil
 	FpsState.pouring = false
 	FpsState.throwingUntil = 0
+	currentStats = nil
 	Viewmodel.setTool(nil)
-	setZoom(false)
+	setAimHeld(false)
 	character.ChildAdded:Connect(function(child)
 		if child:IsA("Tool") then
 			onToolEquipped(child)
@@ -403,7 +442,7 @@ local function onCharacterAdded(character: Model)
 	humanoid.Died:Connect(function()
 		holdingFire = false
 		FpsState.pouring = false
-		setZoom(false)
+		setAimHeld(false)
 	end)
 end
 
@@ -476,22 +515,33 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
 	end
-	-- Right mouse button zooms with weapons that allow it (the sniper)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 and FpsState.tool then
-		local stats = statsOf(FpsState.tool)
-		if stats and stats.Zoom and not FpsState.pouring then
-			setZoom(true)
-		end
+	-- Hold the right mouse button (or L2 on a controller) to aim down sights
+	if input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2 then
+		setAimHeld(true)
 	elseif input.KeyCode == Enum.KeyCode.R and FpsState.tool then
 		requestReload(FpsState.tool)
+	elseif input.KeyCode == Enum.KeyCode.ButtonR1 then
+		cycleWeapon(1) -- controller bumpers switch weapons
+	elseif input.KeyCode == Enum.KeyCode.ButtonL1 then
+		cycleWeapon(-1)
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		setZoom(false)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2 then
+		setAimHeld(false)
 	end
 end)
+
+-- Phones: the Aim button switches aiming on and off
+ContextActionService:BindAction("Aim", function(_, state: Enum.UserInputState, input: InputObject)
+	if state == Enum.UserInputState.Begin and input.UserInputType == Enum.UserInputType.Touch then
+		setAimHeld(not FpsState.aimHeld)
+	end
+	return Enum.ContextActionResult.Pass
+end, true)
+ContextActionService:SetTitle("Aim", "Aim")
+ContextActionService:SetPosition("Aim", UDim2.new(1, -170, 1, -230))
 
 -- H (or the Sugar button on phones, or D-pad up) pours a sugar packet
 ContextActionService:BindAction("Sugar", function(_, state: Enum.UserInputState)

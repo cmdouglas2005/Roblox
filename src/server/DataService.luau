@@ -3,7 +3,8 @@
 --
 -- What the client can see:
 --   leaderstats.Coins                 how many coins they have
---   player attribute "Rarity_<name>"  the rarity they own of each weapon (0 = not owned)
+--   player attribute "Rarity_<name>"  the rarity they own of each weapon (0 = not owned).
+--                                     Spaces are left out of the name: "Rarity_KetchupBottle"
 --   player attribute "Loadout_<slot>" the weapon equipped in each slot
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -54,7 +55,7 @@ local function publish(player: Player)
 		coins.Value = data.Coins
 	end
 	for name in WeaponConfig.Weapons do
-		player:SetAttribute("Rarity_" .. name, data.Tiers[name] or 0)
+		player:SetAttribute("Rarity_" .. WeaponConfig.attributeName(name), data.Tiers[name] or 0)
 	end
 	for _, slot in WeaponConfig.Slots do
 		player:SetAttribute("Loadout_" .. slot, data.Loadout[slot])

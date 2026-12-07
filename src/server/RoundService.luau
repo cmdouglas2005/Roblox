@@ -402,7 +402,7 @@ local function runRound()
 	someoneWon = false
 	matchActive = true
 	respawnEveryone()
-	BotService.fill(math.max(0, GameConfig.FillWithBotsTo - #Players:GetPlayers()))
+	BotService.fill(math.max(0, (map.Fighters or GameConfig.FillWithBotsTo) - #Players:GetPlayers()))
 
 	for t = GameConfig.RoundLength, 0, -1 do
 		setState("Playing", t, "")

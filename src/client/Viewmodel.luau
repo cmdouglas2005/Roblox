@@ -5,9 +5,15 @@
 -- run, kicks when you shoot, tips down when you reload, swings for melee,
 -- tilts when you slide and pulls back from walls. When you press G, your
 -- left hand brings up the grenade and throws it while the weapon dips.
--- The real weapon in your character's hand is hidden on your own screen.
+-- Hold right-click to aim down sights: the weapon comes up to the middle of
+-- the screen. The real weapon in your character's hand is hidden on your
+-- own screen.
 --
--- Tune where each weapon sits on screen with "Hold" in WeaponLooks.
+-- Tune where each weapon sits on screen with "Hold" in WeaponLooks, and how
+-- big it looks with VIEW_SIZE below. To try sizes while play-testing, run
+-- this in Studio's command bar:
+--   game.Players:GetPlayers()[1]:SetAttribute("ViewSize", 1.2) -- 20% bigger
+--   game.Players:GetPlayers()[1]:SetAttribute("ViewOffset", Vector3.new(0, 0.1, 0)) -- right, up, back
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +31,10 @@ local Viewmodel = {}
 -- Everything is built smaller and closer to the camera. It looks the same
 -- size on screen, but pokes through walls much less.
 local SCALE = 0.6
+-- How big each kind of weapon looks in your hands (on top of SCALE)
+local VIEW_SIZE = { Primary = 0.65, Secondary = 0.78, Melee = 0.72, Throwable = 0.5 }
+local ARM_SIZE = 0.7 -- hands and sleeves
+local AIM_GAP = 0.12 -- while aiming, the weapon's top sits this far under the crosshair (share of half the screen)
 local SLEEVE = Color3.fromRGB(248, 248, 244) -- chef jacket sleeves
 local CUFF = Color3.fromRGB(225, 60, 50)
 
@@ -78,8 +88,27 @@ local function newArm(shoulder: Vector3): Arm
 		Shoulder = shoulder * SCALE, -- camera space
 	}
 end
-local rightArm = newArm(Vector3.new(0.9, -1.35, 0.5))
-local leftArm = newArm(Vector3.new(-1.0, -1.35, 0.5))
+local rightArm = newArm(Vector3.new(1.5, -1.5, 0.4))
+local leftArm = newArm(Vector3.new(-1.0, -1.4, 0.5))
+local armScale = SCALE
+
+-- Live size tuning (see the top of this file)
+local function tuning(): (number, Vector3)
+	local size = player:GetAttribute("ViewSize")
+	local offset = player:GetAttribute("ViewOffset")
+	return if typeof(size) == "number" and size > 0 then size else 1,
+		if typeof(offset) == "Vector3" then offset else Vector3.zero
+end
+
+local function sizeArms()
+	armScale = SCALE * ARM_SIZE * (tuning())
+	for _, arm in { rightArm, leftArm } do
+		arm.Hand.Size = Vector3.new(0.44, 0.5, 0.5) * armScale
+		arm.Cuff.Size = Vector3.new(0.55, 0.55, 0.2) * armScale
+		arm.Sleeve.Size = Vector3.new(0.5 * armScale, 0.5 * armScale, arm.Sleeve.Size.Z)
+	end
+end
+sizeArms()
 
 -- The sugar packet you pour into your mouth
 local packet = Instance.new("Model")
@@ -123,6 +152,8 @@ local weaponHidden = false
 local currentTool: Tool? = nil
 local currentStats: any = nil
 local hold = CFrame.new()
+local aimHold: CFrame? = nil -- where it sits while aiming down sights
+local aimReach = 2
 local muzzle: Vector3? = nil
 local support: Vector3? = nil
 local reach = 2
@@ -137,6 +168,7 @@ local lowered = Spring.new(11, 0.85) -- X: 1 = out of view (switching weapons, p
 local wallPush = Spring.new(14, 1) -- X: 1 = pulled all the way back from a wall
 local stanceSpring = Spring.new(10, 0.9) -- X: roll, Y: sideways, Z: up/down
 local landSpring = Spring.new(16, 0.6) -- dip when you land
+local aimSpring = Spring.new(18, 1) -- X: 1 = aiming down sights
 
 local lastCamera: CFrame? = nil
 local bobClock = 0
@@ -170,12 +202,26 @@ local function setWeaponHidden(hidden: boolean)
 end
 
 -- Scale a part for first person (file meshes don't grow with their part)
-local function shrink(part: BasePart)
-	part.Size *= SCALE
+local function shrink(part: BasePart, size: number)
+	part.Size *= size
 	part.CastShadow = false
 	local mesh = part:FindFirstChildOfClass("SpecialMesh")
 	if mesh and mesh.MeshType == Enum.MeshType.FileMesh then
-		mesh.Scale *= SCALE
+		mesh.Scale *= size
+	end
+end
+
+-- How much smaller than its real size a weapon is drawn in first person
+local function viewScale(slot: string?): number
+	return SCALE * (VIEW_SIZE[slot or ""] or 0.7) * (tuning())
+end
+
+local CORNERS = {}
+for x = -1, 1, 2 do
+	for y = -1, 1, 2 do
+		for z = -1, 1, 2 do
+			table.insert(CORNERS, Vector3.new(x, y, z) / 2)
+		end
 	end
 end
 
@@ -213,19 +259,43 @@ function Viewmodel.setTool(tool: Tool?)
 
 	local look = WeaponLooks.get(tool.Name, stats.Look)
 	local model, offsets = WeaponLooks.build(tool.Name, true, stats.Look)
+	local size = viewScale(stats.Slot)
 	if model then
 		for part, offset in offsets do
-			shrink(part)
-			table.insert(weaponPieces, { Part = part, Offset = scaled(offset) })
+			shrink(part, size)
+			table.insert(weaponPieces, { Part = part, Offset = CFrame.new(offset.Position * size) * offset.Rotation })
 		end
 		model.Parent = rig
 		weaponModel = model
 	end
-	local baseHold = (look and look.Hold) or WeaponLooks.DefaultHold[stats.Slot] or CFrame.new(0.9, -1.2, -1.4)
-	hold = scaled(baseHold)
-	muzzle = if look and look.Muzzle then look.Muzzle * SCALE else nil
-	support = if look and look.Support then look.Support * SCALE else nil
-	reach = -hold.Position.Z + (if muzzle then -muzzle.Z else 1.2 * SCALE)
+	local _, nudge = tuning()
+	local baseHold = (look and look.Hold) or WeaponLooks.DefaultHold[stats.Slot] or CFrame.new(1.0, -1.1, -1.7)
+	hold = scaled(baseHold + nudge)
+	muzzle = if look and look.Muzzle then look.Muzzle * size else nil
+	support = if look and look.Support then look.Support * size else nil
+	reach = -hold.Position.Z + (if muzzle then -muzzle.Z else 1.2 * size)
+	sizeArms()
+
+	-- Aiming down sights: the weapon comes to the middle of the screen with
+	-- its top just under the crosshair. It also moves further away, so the
+	-- zoom doesn't make it fill the screen.
+	aimHold = nil
+	if stats.AimFov then
+		local top, topZ = 0, 0
+		for _, piece in weaponPieces do
+			for _, corner in CORNERS do
+				local point = piece.Offset * (piece.Part.Size * corner)
+				if point.Y > top then
+					top, topZ = point.Y, point.Z
+				end
+			end
+		end
+		local zoom = math.tan(math.rad(GameConfig.FieldOfView / 2)) / math.tan(math.rad(stats.AimFov / 2))
+		local depth = -hold.Position.Z * math.clamp(zoom, 1, 1.8) / 1.25
+		local gap = AIM_GAP * math.tan(math.rad(stats.AimFov / 2)) * (depth - topZ)
+		aimHold = CFrame.new(-(if muzzle then muzzle.X else 0), -top - gap, -depth)
+		aimReach = depth + (if muzzle then -muzzle.Z else 1.2 * size)
+	end
 
 	-- Outline in the weapon's rarity color (dark for Common)
 	if (tool:GetAttribute("Rarity") or 1) >= 2 then
@@ -269,9 +339,11 @@ function Viewmodel.throwFood(stats, length: number, release: number)
 	end
 	center /= math.max(count, 1)
 	local pieces: { Piece } = {}
+	local size = viewScale("Throwable")
 	for part, offset in offsets do
-		shrink(part)
-		table.insert(pieces, { Part = part, Offset = scaled(CFrame.new(-center) * offset) })
+		shrink(part, size)
+		local centered = CFrame.new(-center) * offset
+		table.insert(pieces, { Part = part, Offset = CFrame.new(centered.Position * size) * centered.Rotation })
 	end
 	model.Parent = rig
 	local current: Throw = {
@@ -292,16 +364,16 @@ end
 
 -- Where the left hand is during a throw (camera space, before scaling)
 local OVERHAND = {
-	{ 0, Vector3.new(-0.9, -1.7, -0.9), 0.2 },
-	{ 0.3, Vector3.new(-0.75, -0.25, -0.55), -0.6 },
-	{ 0.44, Vector3.new(-0.2, -0.15, -1.9), 0.45 },
-	{ 1, Vector3.new(-0.7, -1.8, -1.2), 0.3 },
+	{ 0, Vector3.new(-0.9, -1.9, -1.2), 0.2 },
+	{ 0.3, Vector3.new(-0.85, -0.35, -1.1), -0.6 },
+	{ 0.44, Vector3.new(-0.25, -0.2, -2.1), 0.45 },
+	{ 1, Vector3.new(-0.7, -2.0, -1.4), 0.3 },
 }
 local UNDERHAND = {
-	{ 0, Vector3.new(-0.8, -1.8, -0.9), 0.3 },
-	{ 0.3, Vector3.new(-0.7, -1.25, -0.6), 0.6 },
-	{ 0.44, Vector3.new(-0.35, -0.9, -1.8), -0.3 },
-	{ 1, Vector3.new(-0.7, -1.9, -1.1), 0.2 },
+	{ 0, Vector3.new(-0.8, -1.9, -1.2), 0.3 },
+	{ 0.3, Vector3.new(-0.75, -1.2, -1.0), 0.6 },
+	{ 0.44, Vector3.new(-0.35, -0.85, -2.0), -0.3 },
+	{ 1, Vector3.new(-0.7, -2.0, -1.3), 0.2 },
 }
 local function throwHand(path, p: number): (Vector3, number)
 	for i = 1, #path - 1 do
@@ -426,11 +498,11 @@ local function placeArm(arm: Arm, handCF: CFrame, cameraCF: CFrame, parts: { Bas
 	local toShoulder = shoulder - handCF.Position
 	local length = toShoulder.Magnitude
 	local direction = if length > 0.01 then toShoulder / length else cameraCF:VectorToWorldSpace(Vector3.new(0, -0.7, 0.7))
-	local wrist = handCF.Position + direction * (0.25 * SCALE)
-	local sleeveLength = math.max(length - 0.25 * SCALE, 0.2)
+	local wrist = handCF.Position + direction * (0.25 * armScale)
+	local sleeveLength = math.max(length - 0.25 * armScale, 0.2)
 	local sleeveCenter = wrist + direction * (sleeveLength / 2)
 	if math.abs(arm.Sleeve.Size.Z - sleeveLength) > 0.01 then
-		arm.Sleeve.Size = Vector3.new(0.5 * SCALE, 0.5 * SCALE, sleeveLength)
+		arm.Sleeve.Size = Vector3.new(0.5 * armScale, 0.5 * armScale, sleeveLength)
 	end
 	table.insert(parts, arm.Hand)
 	table.insert(cframes, handCF)
@@ -457,7 +529,14 @@ local function update(dt: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local firstPerson = camera ~= nil and (camera.CFrame.Position - camera.Focus.Position).Magnitude < 2
-	local scoped = FpsState.zoomed and currentStats ~= nil and currentStats.Zoom == true
+
+	-- Aiming down sights: bring the weapon up (the scope covers the screen
+	-- once a sniper is all the way up)
+	aimSpring.Target = Vector3.new(if FpsState.aiming and aimHold then 1 else 0, 0, 0)
+	aimSpring:update(dt)
+	local aim = math.clamp(aimSpring.Position.X, 0, 1)
+	FpsState.aimAmount = if FpsState.aiming then aim else 0
+	local scoped = FpsState.aiming and currentStats ~= nil and currentStats.Zoom == true and aim > 0.85
 	local visible = camera ~= nil
 		and currentTool ~= nil
 		and humanoid ~= nil
@@ -477,11 +556,13 @@ local function update(dt: number)
 	local now = os.clock()
 	local cameraCF = camera.CFrame
 
-	-- Sway: the weapon lags behind when you turn
+	-- Sway: the weapon lags behind when you turn (much less while aiming)
+	local steady = 1 - 0.8 * aim
 	if lastCamera then
 		local delta = lastCamera.Rotation:ToObjectSpace(cameraCF.Rotation)
 		local rx, ry = delta:ToEulerAnglesYXZ()
 		sway.Target = Vector3.new(math.clamp(-rx / dt * 0.035, -0.12, 0.12), math.clamp(-ry / dt * 0.035, -0.16, 0.16), 0)
+			* steady
 	end
 	lastCamera = cameraCF
 
@@ -490,9 +571,7 @@ local function update(dt: number)
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 	local moving = if grounded and FpsState.stance ~= "Slide" then math.clamp(speed / GameConfig.Movement.WalkSpeed, 0, 1.2) else 0
-	if FpsState.zoomed then
-		moving *= 0.3
-	end
+	moving *= steady
 	bobAmount += (moving - bobAmount) * (1 - math.exp(-dt * 10))
 	bobClock += dt * (5 + speed * 0.38)
 	local bobX = math.sin(bobClock) * 0.06 * bobAmount
@@ -523,8 +602,13 @@ local function update(dt: number)
 		end
 	end
 	wallParams.FilterDescendantsInstances = ignore
-	local wall = workspace:Raycast(cameraCF.Position, cameraCF.LookVector * (reach + 0.3), wallParams)
-	wallPush.Target = Vector3.new(if wall then math.clamp((reach + 0.3 - wall.Distance) / reach, 0, 1) else 0, 0, 0)
+	local currentReach = reach + (aimReach - reach) * aim
+	local wall = workspace:Raycast(cameraCF.Position, cameraCF.LookVector * (currentReach + 0.3), wallParams)
+	wallPush.Target = Vector3.new(
+		if wall then math.clamp((currentReach + 0.3 - wall.Distance) / currentReach, 0, 1) else 0,
+		0,
+		0
+	)
 
 	-- Out of view while switching weapons or pouring sugar
 	local hiddenNow = now < hiddenUntil
@@ -543,19 +627,22 @@ local function update(dt: number)
 	local pushed = wallPush.Position.X
 	local r = recoilRot.Position
 	local offset = Vector3.new(bobX + s.Y, bobY + s.Z + air + landSpring.Position.Y, 0) * SCALE
+	local currentHold = if aimHold and aim > 0 then hold:Lerp(aimHold, aim) else hold
 	local base = cameraCF
-		* CFrame.new(hold.Position + offset)
+		* CFrame.new(currentHold.Position + offset)
 		* CFrame.Angles(sway.Position.X, sway.Position.Y, sway.Position.Y * 0.6 + bobRoll + s.X)
-		* hold.Rotation
+		* currentHold.Rotation
 	local lowerCF = scaled(CFrame.new(0.25 * e, -1.3 * e, 0.35 * e) * CFrame.Angles(-0.9 * e, 0.5 * e, 0.25 * e))
 	local pushCF = scaled(CFrame.new(0, -0.15 * pushed, 0.5 * pushed) * CFrame.Angles(0.7 * pushed, 0, 0))
 	local reloadCF, handAway = reloadOffset(now)
-	local recoilCF = CFrame.new(recoilPos.Position * SCALE) * CFrame.Angles(r.X, r.Y, r.Z)
-	-- Throwing with G: the weapon dips out of the way
+	-- Less kick while aiming down sights
+	local kick = 1 - 0.45 * aim
+	local recoilCF = CFrame.new(recoilPos.Position * SCALE * kick) * CFrame.Angles(r.X * kick, r.Y * kick, r.Z * kick)
+	-- Throwing with G: the weapon dips down and right, out of the way
 	local current = throwing
 	local throwP = if current then (now - current.Start) / current.Length else 2
 	local dip = if throwP <= 1 then math.sin(math.clamp(throwP, 0, 1) * math.pi) else 0
-	local throwCF = scaled(CFrame.new(0.15 * dip, -0.35 * dip, 0.1 * dip) * CFrame.Angles(-0.4 * dip, 0.25 * dip, 0))
+	local throwCF = scaled(CFrame.new(0.35 * dip, -0.9 * dip, 0.1 * dip) * CFrame.Angles(0, 0, -0.5 * dip))
 	local rigCF = base * lowerCF * pushCF * throwCF * actionOffset(now) * reloadCF * recoilCF
 
 	local parts: { BasePart } = {}
@@ -571,7 +658,7 @@ local function update(dt: number)
 	lastMuzzle = (rigCF * CFrame.new(muzzle or Vector3.new(0, 0, -1.2 * SCALE))).Position
 
 	-- Right hand on the grip
-	placeArm(rightArm, rigCF * CFrame.new(0, -0.05 * SCALE, 0.08 * SCALE), cameraCF, parts, cframes)
+	placeArm(rightArm, rigCF * CFrame.new(0, -0.05 * armScale, 0.08 * armScale), cameraCF, parts, cframes)
 
 	-- Left hand: throwing, on the sugar packet, on the weapon, or out of sight
 	local pourProgress = if FpsState.pouring then (now - FpsState.pourStarted) / GameConfig.Sugar.PourTime else -1
@@ -584,7 +671,7 @@ local function update(dt: number)
 		local handCF = cameraCF * CFrame.new(position * SCALE) * CFrame.Angles(tilt, 0.25, 0)
 		setArmVisible(leftArm, true)
 		placeArm(leftArm, handCF, cameraCF, parts, cframes)
-		local foodCF = handCF * CFrame.new(0, 0.3 * SCALE, -0.3 * SCALE)
+		local foodCF = handCF * CFrame.new(0, 0.3 * armScale, -0.3 * armScale)
 		local released = throwP >= current.Release
 		for _, piece in current.Pieces do
 			piece.Part.LocalTransparencyModifier = if released then 1 else 0
@@ -617,7 +704,7 @@ local function update(dt: number)
 			setArmVisible(leftArm, true)
 			local handCF = rigCF * CFrame.new(support)
 			if handAway > 0 then
-				handCF = handCF * CFrame.new(-0.2 * SCALE * handAway, -0.9 * SCALE * handAway, 0.3 * SCALE * handAway)
+				handCF = handCF * CFrame.new(-0.2 * armScale * handAway, -0.9 * armScale * handAway, 0.3 * armScale * handAway)
 			end
 			placeArm(leftArm, handCF, cameraCF, parts, cframes)
 		else
@@ -629,6 +716,16 @@ local function update(dt: number)
 end
 
 RunService:BindToRenderStep("FoodFightViewmodel", Enum.RenderPriority.Camera.Value + 2, update)
+
+-- Trying other sizes while playing (see the top of this file)
+for _, name in { "ViewSize", "ViewOffset" } do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		sizeArms()
+		if currentTool then
+			Viewmodel.setTool(currentTool)
+		end
+	end)
+end
 
 -- Hands match your character's skin color
 local function onCharacterAdded(character: Model)

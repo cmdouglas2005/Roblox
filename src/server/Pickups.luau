@@ -19,8 +19,9 @@ local function makeSoda(parent: Instance, position: Vector3)
 	cup.Parent = parent
 
 	local label = Instance.new("BillboardGui")
-	label.Size = UDim2.fromOffset(80, 30)
-	label.StudsOffset = Vector3.new(0, 2, 0)
+	label.Size = UDim2.fromScale(3.2, 1.2) -- in studs, so it gets smaller far away
+	label.StudsOffset = Vector3.new(0, 1.8, 0)
+	label.MaxDistance = 70
 	label.AlwaysOnTop = false
 	label.Parent = cup
 	local text = Instance.new("TextLabel")

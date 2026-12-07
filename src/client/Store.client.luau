@@ -123,7 +123,7 @@ local function coins(): number
 end
 
 local function ownedRarity(name: string): number
-	return player:GetAttribute("Rarity_" .. name) or 0
+	return player:GetAttribute("Rarity_" .. WeaponConfig.attributeName(name)) or 0
 end
 
 local function statLine(stats): string

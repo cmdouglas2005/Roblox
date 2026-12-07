@@ -94,6 +94,38 @@ local function rootOf(model: Instance?): BasePart?
 	return model:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
+-- Which team a fighter is on (nil in free-for-all, where everyone is alone)
+local function teamOf(model: Model, player: Player?): string?
+	local owner = player or Players:GetPlayerFromCharacter(model)
+	if owner and owner.Team then
+		return owner.Team.Name
+	end
+	local team = model:GetAttribute("Team")
+	return if typeof(team) == "string" then team else nil
+end
+
+local function isTeammate(attacker: Attacker, target: Model): boolean
+	local myTeam = teamOf(attacker.Character, attacker.Player)
+	return myTeam ~= nil and myTeam == teamOf(target)
+end
+
+-- True if the target is the attacker themself (in any life, even after
+-- respawning) or on their team. Traps never go off for these.
+local function isFriendly(attacker: Attacker, target: Model): boolean
+	if target == attacker.Character then
+		return true
+	end
+	local targetPlayer = Players:GetPlayerFromCharacter(target)
+	if attacker.Player then
+		if targetPlayer == attacker.Player then
+			return true
+		end
+	elseif targetPlayer == nil and target.Name == attacker.Name then
+		return true -- the same bot after it respawned
+	end
+	return isTeammate(attacker, target)
+end
+
 local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number, weaponName: string, headshot: boolean?, hitPosition: Vector3?)
 	if humanoid.Health <= 0 or amount <= 0 then
 		return
@@ -103,6 +135,9 @@ local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number
 		return -- spawn shield
 	end
 	local isSelf = victimModel == attacker.Character
+	if not isSelf and isTeammate(attacker, victimModel) then
+		return -- no damage to your own team
+	end
 	humanoid:SetAttribute("LastDamagedAt", os.clock()) -- pauses health regen
 	if not isSelf then
 		-- Remember who hit them so the right person gets the kill
@@ -127,7 +162,7 @@ local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number
 end
 
 local function applyEffect(attacker: Attacker, humanoid: Humanoid, stats)
-	if stats.Effect and humanoid.Parent ~= attacker.Character then
+	if stats.Effect and not isFriendly(attacker, humanoid.Parent :: Model) then
 		StatusEffects.apply(humanoid, stats.Effect, function(h, amount)
 			dealDamage(attacker, h, amount, stats.Name)
 		end)
@@ -358,7 +393,8 @@ local function updateTraps()
 			continue
 		end
 		for _, target in allTargets() do
-			if target ~= entry.Owner.Character then
+			-- Your own traps (and your team's) never go off on you
+			if not isFriendly(entry.Owner, target) then
 				local root = rootOf(target)
 				local humanoid = target:FindFirstChildOfClass("Humanoid")
 				if root and humanoid and humanoid.Health > 0 and (root.Position - entry.Position).Magnitude <= entry.Stats.TriggerRadius + 2.5 then
@@ -401,10 +437,15 @@ end
 
 -- Fire a weapon. Returns true if it fired.
 -- seed: the shooter's random number for spread (bots leave it out)
-function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, seed: number?): boolean
+-- aiming: aiming down sights (tighter spread)
+function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, seed: number?, aiming: boolean?): boolean
 	local stats = statsFor(tool)
 	if not stats then
 		return false
+	end
+	if aiming and stats.AimFov then
+		stats = table.clone(stats)
+		stats.Spread = WeaponConfig.shotSpread(stats, true)
 	end
 	local character = attacker.Character
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -551,7 +592,7 @@ function CombatService.init(remoteFolder: Folder)
 	remotes = remoteFolder
 	effectsFolder = Vfx.init(remoteFolder)
 
-	remotes.FireWeapon.OnServerEvent:Connect(function(player: Player, weaponName: any, aimPoint: any, seed: any)
+	remotes.FireWeapon.OnServerEvent:Connect(function(player: Player, weaponName: any, aimPoint: any, seed: any, aiming: any)
 		-- Never trust what the client sends: check everything
 		if typeof(weaponName) ~= "string" or typeof(aimPoint) ~= "Vector3" then
 			return
@@ -566,7 +607,7 @@ function CombatService.init(remoteFolder: Folder)
 		local attacker = playerAttacker(player)
 		local tool = attacker and attacker.Character:FindFirstChild(weaponName)
 		if attacker and tool and tool:IsA("Tool") then
-			CombatService.fire(attacker, tool, aimPoint, cleanSeed)
+			CombatService.fire(attacker, tool, aimPoint, cleanSeed, aiming == true)
 		end
 	end)
 

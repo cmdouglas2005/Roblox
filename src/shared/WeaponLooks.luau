@@ -16,7 +16,8 @@
 -- Each look can also set:
 --   Muzzle   where shots come out (relative to the grip)
 --   Support  where the left hand holds it (leave out for one-handed)
---   Hold     where it sits on your screen in first person (a CFrame, camera-relative)
+--   Hold     where it sits on your screen in first person (a CFrame, camera-relative:
+--            right, up, and negative = in front of you)
 --
 -- YOUR OWN MODELS (made in Studio, by Ropilot, in Blender, or from the
 -- Creator Store): put a Model named exactly like the weapon, for example
@@ -109,7 +110,7 @@ WeaponLooks.Models = {
 	["Bucket of Chicken"] = {
 		Muzzle = V(0, 0.95, -2.9),
 		Support = V(0, 0.35, -1.5),
-		Hold = CFrame.new(1.05, -1.5, -1.5),
+		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
 			Block(GRIP, V(0, 0, 0), c(160, 30, 30)),
 			Rod(V(1.6, 1.6, 1.5), V(0, 0.95, -0.7), c(220, 40, 40)),
@@ -146,7 +147,7 @@ WeaponLooks.Models = {
 	["Popcorn Bucket"] = {
 		Muzzle = V(0, 0.85, -2.3),
 		Support = V(0, 0.3, -1.3),
-		Hold = CFrame.new(1.0, -1.45, -1.4),
+		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
 			Block(GRIP, V(0, 0, 0), c(200, 30, 30)),
 			Rod(V(1.5, 1.5, 1.4), V(0, 0.9, -0.6), c(230, 40, 40)),
@@ -164,7 +165,7 @@ WeaponLooks.Models = {
 	["Oversized Burrito"] = {
 		Muzzle = V(0, 1.05, -2.75),
 		Support = V(0, 0.3, -1.4),
-		Hold = CFrame.new(1.05, -1.5, -1.4),
+		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
 			Block(GRIP, V(0, 0, 0), c(140, 90, 50)),
 			Pill(V(1.2, 1.2, 3.6), V(0, 1.05, -0.8), c(235, 210, 160)),
@@ -214,7 +215,7 @@ WeaponLooks.Models = {
 
 	---------------------------------------------------------------- Melee
 	["Baguette"] = {
-		Hold = CFrame.new(1.05, -1.2, -1.25) * CFrame.Angles(math.rad(55), math.rad(-15), math.rad(-20)),
+		Hold = CFrame.new(1.1, -1.15, -1.6) * CFrame.Angles(math.rad(50), math.rad(-15), math.rad(-20)),
 		Parts = {
 			Block(V(0.42, 0.42, 0.9), V(0, 0, 0), c(240, 235, 220)),
 			Pill(V(0.65, 0.65, 4.0), V(0, 0, -2.4), c(214, 160, 90)),
@@ -225,7 +226,7 @@ WeaponLooks.Models = {
 		},
 	},
 	["Pizza Cutter"] = {
-		Hold = CFrame.new(0.95, -1.1, -1.3) * CFrame.Angles(math.rad(40), math.rad(-10), math.rad(-15)),
+		Hold = CFrame.new(1.0, -1.05, -1.6) * CFrame.Angles(math.rad(40), math.rad(-10), math.rad(-15)),
 		Parts = {
 			Block(V(0.3, 0.3, 1.1), V(0, 0, 0), c(220, 60, 50)),
 			Block(V(0.12, 0.12, 0.6), V(0, 0, -0.8), c(200, 205, 210), { Mat = Enum.Material.Metal }),
@@ -274,10 +275,10 @@ WeaponLooks.Models = {
 
 -- Where weapons sit on screen if their look doesn't say
 WeaponLooks.DefaultHold = {
-	Primary = CFrame.new(0.95, -1.4, -1.4),
-	Secondary = CFrame.new(0.8, -1.05, -1.25),
-	Melee = CFrame.new(1.05, -1.2, -1.25) * CFrame.Angles(math.rad(55), math.rad(-15), math.rad(-20)),
-	Throwable = CFrame.new(0.9, -1.0, -1.4),
+	Primary = CFrame.new(1.0, -1.1, -1.7),
+	Secondary = CFrame.new(0.85, -0.95, -1.5),
+	Melee = CFrame.new(1.1, -1.15, -1.6) * CFrame.Angles(math.rad(50), math.rad(-15), math.rad(-20)),
+	Throwable = CFrame.new(0.9, -1.0, -1.5),
 }
 
 local function applyShape(part: Part, spec): CFrame

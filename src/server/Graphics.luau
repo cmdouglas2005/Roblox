@@ -12,13 +12,13 @@ local Graphics = {}
 
 local DEFAULT = {
 	ClockTime = 13.5,
-	Brightness = 3,
-	ExposureCompensation = 0.1,
-	Ambient = Color3.fromRGB(125, 120, 130),
-	OutdoorAmbient = Color3.fromRGB(170, 165, 175),
-	EnvironmentDiffuseScale = 1,
-	EnvironmentSpecularScale = 0.6,
-	ShadowSoftness = 0.12,
+	Brightness = 2.2,
+	ExposureCompensation = -0.2,
+	Ambient = Color3.fromRGB(92, 88, 100),
+	OutdoorAmbient = Color3.fromRGB(128, 124, 138),
+	EnvironmentDiffuseScale = 0.5,
+	EnvironmentSpecularScale = 0.5,
+	ShadowSoftness = 0.2,
 	GlobalShadows = true,
 }
 
@@ -45,28 +45,28 @@ function Graphics.setup()
 
 	-- Light haze so far things fade a little, without hiding enemies
 	local atmosphere = ensure("Atmosphere", "FoodFightAtmosphere") :: Atmosphere
-	atmosphere.Density = 0.22
+	atmosphere.Density = 0.18
 	atmosphere.Offset = 0.1
-	atmosphere.Haze = 0.5
-	atmosphere.Glare = 0.15
+	atmosphere.Haze = 0.3
+	atmosphere.Glare = 0
 	atmosphere.Color = Color3.fromRGB(255, 240, 225)
 	atmosphere.Decay = Color3.fromRGB(140, 165, 210)
 
 	-- Glow around bright things (neon tracers, explosions, signs)
 	local bloom = ensure("BloomEffect", "FoodFightBloom") :: BloomEffect
-	bloom.Intensity = 0.85
-	bloom.Size = 28
-	bloom.Threshold = 1.25
+	bloom.Intensity = 0.45
+	bloom.Size = 24
+	bloom.Threshold = 1.6
 
 	-- Punchy, saturated cartoon colors
 	local color = ensure("ColorCorrectionEffect", "FoodFightColor") :: ColorCorrectionEffect
-	color.Saturation = 0.32
-	color.Contrast = 0.14
-	color.Brightness = 0.03
+	color.Saturation = 0.25
+	color.Contrast = 0.18
+	color.Brightness = 0
 	color.TintColor = Color3.fromRGB(255, 252, 246)
 
 	local rays = ensure("SunRaysEffect", "FoodFightSunRays") :: SunRaysEffect
-	rays.Intensity = 0.04
+	rays.Intensity = 0.02
 	rays.Spread = 0.5
 
 	Graphics.applyLighting(nil)

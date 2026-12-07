@@ -52,6 +52,7 @@ local GameConfig = {
 
 		CrouchSpeed = 0.55, -- walking speed while crouched (hold C or Ctrl), 0.55 = 55%
 		ProneSpeed = 0.3, -- crawling speed while lying down (Z)
+		AimSpeed = 0.7, -- walking speed while aiming down sights (hold right-click)
 	},
 
 	-- Sugar packet ability: press H to pour one into your mouth and heal

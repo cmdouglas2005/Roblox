@@ -2,6 +2,7 @@
 -- rarities, factions (restaurant "manufacturers") and status effects.
 --
 -- Each weapon has:
+--   Icon      an emoji shown in the kill feed
 --   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or
 --             "Throwable" (thrown with G; MagSize is how many you carry per life)
 --   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store)
@@ -83,6 +84,7 @@ WeaponConfig.DefaultLoadout = {
 WeaponConfig.Weapons = {
 	---------------------------------------------------------------- Primary
 	["Cheeseburger"] = {
+		Icon = "🍔",
 		Slot = "Primary", Class = "Assault Rifle", Faction = "Burger Joint", Kind = "hitscan",
 		Price = 0,
 		Description = "Fires pickle slices. Solid all-rounder.",
@@ -93,6 +95,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Ketchup Bottle"] = {
+		Icon = "🍅",
 		Slot = "Primary", Class = "SMG", Faction = "Burger Joint", Kind = "hitscan",
 		Price = 150,
 		Description = "Rapid condiment bursts.",
@@ -103,6 +106,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Boba Tea"] = {
+		Icon = "🧋",
 		Slot = "Primary", Class = "SMG", Faction = "Boba Shop", Kind = "hitscan",
 		Price = 250,
 		Description = "Rapidly fires tapioca pearls.",
@@ -113,6 +117,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Bucket of Chicken"] = {
+		Icon = "🍗",
 		Slot = "Primary", Class = "LMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
 		Price = 400,
 		Description = "A sustained barrage of chicken pieces. Huge magazine, slow reload.",
@@ -123,9 +128,10 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Footlong Hot Dog"] = {
+		Icon = "🌭",
 		Slot = "Primary", Class = "Sniper Rifle", Faction = "Bakery", Kind = "hitscan",
 		Price = 450,
-		Description = "High-powered precision shot. Headshots are a one-hit kill. Right-click to zoom.",
+		Description = "High-powered precision shot. Headshots are a one-hit kill. Right-click to use the scope.",
 		Damage = 100, HeadshotMultiplier = 2, Cooldown = 1.3, Automatic = false,
 		Range = 700, Spread = 0, Zoom = true, MagSize = 5, ReloadTime = 2.4,
 		Look = { Shape = "Block", Size = Vector3.new(0.8, 0.8, 4.5), Color = Color3.fromRGB(230, 180, 110), Accent = Color3.fromRGB(180, 70, 50) },
@@ -133,6 +139,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/Rocket shot.wav",
 	},
 	["Popcorn Bucket"] = {
+		Icon = "🍿",
 		Slot = "Primary", Class = "Shotgun", Faction = "Candy Shop", Kind = "hitscan",
 		Price = 300,
 		Description = "A wide spread of popcorn. Deadly up close.",
@@ -143,6 +150,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/Rocket shot.wav",
 	},
 	["Oversized Burrito"] = {
+		Icon = "🌯",
 		Slot = "Primary", Class = "Rocket Launcher", Faction = "Mexican Grill", Kind = "projectile",
 		Price = 600,
 		Description = "Launches explosive burritos that leave you burning.",
@@ -156,6 +164,7 @@ WeaponConfig.Weapons = {
 
 	---------------------------------------------------------------- Secondary
 	["Mustard Bottle"] = {
+		Icon = "🧴",
 		Slot = "Secondary", Class = "Pistol", Faction = "Burger Joint", Kind = "hitscan",
 		Price = 0,
 		Description = "Semi-automatic and dependable.",
@@ -166,6 +175,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Hot Sauce Bottle"] = {
+		Icon = "🌶️",
 		Slot = "Secondary", Class = "Pistol", Faction = "Mexican Grill", Kind = "hitscan",
 		Price = 200,
 		Description = "Every hit sets them burning.",
@@ -177,6 +187,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 	["Juice Box"] = {
+		Icon = "🧃",
 		Slot = "Secondary", Class = "Burst Pistol", Faction = "Boba Shop", Kind = "hitscan",
 		Price = 250,
 		Description = "Three-round bursts.",
@@ -190,6 +201,7 @@ WeaponConfig.Weapons = {
 
 	---------------------------------------------------------------- Melee
 	["Baguette"] = {
+		Icon = "🥖",
 		Slot = "Melee", Class = "Bat", Faction = "Bakery", Kind = "melee",
 		Price = 0,
 		Description = "Bonk people up close and knock them back.",
@@ -198,6 +210,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordslash.wav",
 	},
 	["Pizza Cutter"] = {
+		Icon = "🍕",
 		Slot = "Melee", Class = "Knife", Faction = "Pizzeria", Kind = "melee",
 		Price = 200,
 		Description = "Quick slices. Faster than the Baguette but shorter.",
@@ -208,6 +221,7 @@ WeaponConfig.Weapons = {
 
 	---------------------------------------------------------------- Throwable
 	["Meatball"] = {
+		Icon = "🧆",
 		Slot = "Throwable", Class = "Grenade", Faction = "Pizzeria", Kind = "projectile",
 		Price = 0,
 		Description = "A standard explosive grenade. 2 per life.",
@@ -218,6 +232,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Slushie"] = {
+		Icon = "🥤",
 		Slot = "Throwable", Class = "Freeze Grenade", Faction = "Ice Cream Parlor", Kind = "projectile",
 		Price = 250,
 		Description = "Freezes everyone in the splash so they move slowly. 2 per life.",
@@ -229,6 +244,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Watermelon"] = {
+		Icon = "🍉",
 		Slot = "Throwable", Class = "Heavy Grenade", Faction = "Pretzel Stand", Kind = "projectile",
 		Price = 350,
 		Description = "Heavy and short-range, but a huge splash. 1 per life.",
@@ -239,6 +255,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Banana Peel"] = {
+		Icon = "🍌",
 		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
 		Price = 200,
 		Description = "Drop it on the floor. Enemies who step on it slip and fall. 2 per life.",
@@ -248,6 +265,7 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 	["Bubble Gum"] = {
+		Icon = "🍬",
 		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
 		Price = 250,
 		Description = "A sticky patch. Enemies who walk in get stuck. 2 per life.",
@@ -257,6 +275,12 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/swordlunge.wav",
 	},
 }
+
+-- Attribute names can only have letters, numbers and _, so "Ketchup Bottle"
+-- is stored as "KetchupBottle"
+function WeaponConfig.attributeName(weaponName: string): string
+	return (string.gsub(weaponName, "[^%w_]", ""))
+end
 
 -- How much of a gun's damage is left at a distance (1 = full damage)
 function WeaponConfig.falloff(stats, distance: number): number
@@ -277,6 +301,24 @@ function WeaponConfig.spreadDirection(origin: Vector3, direction: Vector3, sprea
 	local y = (rng:NextNumber() - 0.5) * 2 * spread
 	return (CFrame.lookAt(origin, origin + direction) * CFrame.Angles(x, y, 0)).LookVector
 end
+
+-- Right-click to aim down sights. Each class zooms in a different amount:
+--   Fov      how wide you see while aiming (normal is GameConfig.FieldOfView;
+--            smaller = more zoom)
+--   Spread   shots get this much tighter (0.5 = half the spread)
+-- A weapon can set its own AimFov / AimSpread to override its class.
+-- Weapons with Zoom = true (the sniper) show a scope instead.
+-- Melee weapons and throwables don't aim.
+WeaponConfig.AimByClass = {
+	["Assault Rifle"] = { Fov = 55, Spread = 0.45 },
+	["SMG"] = { Fov = 62, Spread = 0.6 },
+	["LMG"] = { Fov = 58, Spread = 0.55 },
+	["Sniper Rifle"] = { Fov = 30, Spread = 1 },
+	["Shotgun"] = { Fov = 68, Spread = 0.8 },
+	["Rocket Launcher"] = { Fov = 60, Spread = 1 },
+	["Pistol"] = { Fov = 64, Spread = 0.5 },
+	["Burst Pistol"] = { Fov = 64, Spread = 0.5 },
+}
 
 -- Final numbers for a weapon at a rarity (1 = Common), with the faction
 -- bonus included. Everything that uses weapon numbers goes through this.
@@ -315,7 +357,24 @@ function WeaponConfig.getStats(weaponName: string, rarity: number?)
 	end
 	stats.RarityName = tier.Name
 	stats.RarityColor = tier.Color
+
+	-- Aiming down sights
+	local aim = WeaponConfig.AimByClass[stats.Class or ""]
+	if aim and stats.Slot ~= "Melee" and stats.Slot ~= "Throwable" then
+		stats.AimFov = stats.AimFov or (if stats.Zoom then stats.ZoomFov else nil) or aim.Fov
+		stats.AimSpread = stats.AimSpread or aim.Spread
+	end
 	return stats
+end
+
+-- How spread out a weapon's shots are, hip-firing or aiming down sights.
+-- Your computer and the server both use this, so they agree.
+function WeaponConfig.shotSpread(stats, aiming: boolean?): number
+	local spread = stats.Spread or 0
+	if aiming and stats.AimFov then
+		spread *= stats.AimSpread or 1
+	end
+	return spread
 end
 
 -- Weapon names in store order: by slot, then price

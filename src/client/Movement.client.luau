@@ -293,8 +293,8 @@ if player.Character then
 	task.spawn(onCharacterAdded, player.Character)
 end
 
--- Each frame: speed from stance, status effects (frozen, stuck, slipping)
--- and sugar pouring; slow the slide/dash down over time, then end it
+-- Each frame: speed from stance, status effects (frozen, stuck, slipping),
+-- sugar pouring and aiming down sights; slow the slide/dash down over time, then end it
 RunService.Heartbeat:Connect(function()
 	local h, r, c = humanoid, root, character
 	if h and c then
@@ -304,7 +304,8 @@ RunService.Heartbeat:Connect(function()
 		local multiplier = StatusRules.speedMultiplier(c)
 		local stanceSpeed = if stance == "Crouch" then Move.CrouchSpeed elseif stance == "Prone" then Move.ProneSpeed else 1
 		local pourSpeed = if FpsState.pouring then GameConfig.Sugar.PourWalkSpeed else 1
-		h.WalkSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed
+		local aimSpeed = if FpsState.aiming then Move.AimSpeed or 1 else 1
+		h.WalkSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed * aimSpeed
 		h.JumpPower = if multiplier == 0 or stance == "Prone" then 0 else Move.JumpPower
 		h.PlatformStand = StatusRules.isSlipping(c)
 		if multiplier == 0 and boostForce then

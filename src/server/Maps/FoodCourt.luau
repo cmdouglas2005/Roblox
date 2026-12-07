@@ -13,51 +13,6 @@ local FoodCourt = {
 	Description = "Big and open, lots of tables",
 }
 
--- One food stall. "base" is a CFrame in the middle of the stall,
--- facing toward the middle of the food court.
-local function buildStall(parent: Instance, base: CFrame, name: string, color: Color3)
-	local stall = Instance.new("Model")
-	stall.Name = name
-	stall.Parent = parent
-
-	local function piece(pieceName: string, size: Vector3, offset: Vector3, pieceColor: Color3, material: Enum.Material?)
-		return MapKit.part(stall, {
-			Name = pieceName,
-			Size = size,
-			CFrame = base * CFrame.new(offset),
-			Color = pieceColor,
-			Material = material or Enum.Material.SmoothPlastic,
-		})
-	end
-
-	local dark = Color3.fromRGB(60, 60, 65)
-	piece("BackWall", Vector3.new(28, 18, 1), Vector3.new(0, 9, 5.5), color:Lerp(Color3.new(1, 1, 1), 0.5))
-	piece("SideWall", Vector3.new(1, 14, 12), Vector3.new(-14, 7, 0), color)
-	piece("SideWall", Vector3.new(1, 14, 12), Vector3.new(14, 7, 0), color)
-	piece("Counter", Vector3.new(26, 4, 2.5), Vector3.new(0, 2, -5), color)
-	piece("CounterTop", Vector3.new(26.5, 0.4, 3), Vector3.new(0, 4.2, -5), Color3.fromRGB(240, 240, 240), Enum.Material.Marble)
-	piece("Stove", Vector3.new(24, 4, 3), Vector3.new(0, 2, 3.5), dark, Enum.Material.DiamondPlate)
-	piece("Awning", Vector3.new(28, 0.5, 6), Vector3.new(0, 13.5, -3), color)
-
-	local sign = piece("Sign", Vector3.new(28, 4, 1), Vector3.new(0, 16, -5.5), color)
-	MapKit.sign(sign, Enum.NormalId.Front, name)
-	local light = Instance.new("PointLight")
-	light.Range = 18
-	light.Brightness = 1.2
-	light.Color = color:Lerp(Color3.new(1, 1, 1), 0.6)
-	light.Parent = sign
-
-	local menu = piece("Menu", Vector3.new(10, 4, 0.3), Vector3.new(0, 10, 4.9), Color3.fromRGB(25, 25, 25))
-	MapKit.sign(menu, Enum.NormalId.Front, "MENU", Color3.fromRGB(255, 230, 120))
-
-	-- Pretend food on the counter
-	local foodColors = { Color3.fromRGB(255, 200, 60), Color3.fromRGB(200, 70, 40), Color3.fromRGB(120, 190, 70) }
-	for i, foodColor in foodColors do
-		local food = piece("Food", Vector3.new(1.6, 1.6, 1.6), Vector3.new(-8 + i * 4, 5.2, -5), foodColor)
-		food.Shape = Enum.PartType.Ball
-	end
-end
-
 function FoodCourt.build(parent: Instance)
 	-- Floor, tiles and walls
 	MapKit.part(parent, {
@@ -101,7 +56,7 @@ function FoodCourt.build(parent: Instance)
 		local lookAt = if math.abs(position.X) > 80
 			then Vector3.new(0, position.Y, position.Z)
 			else Vector3.new(position.X, position.Y, 0)
-		buildStall(parent, CFrame.lookAt(position, lookAt), info[1], info[2])
+		MapKit.foodStall(parent, CFrame.lookAt(position, lookAt), info[1], info[2])
 	end
 
 	-- Tree planter in the middle

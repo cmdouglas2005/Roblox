@@ -16,8 +16,15 @@ movement.
 - **Food Court**: big and open. Food stalls around the walls, lots of tables, a tree in the middle.
 - **Pizza Kitchen**: tight lanes between steel counters, pizza ovens, and a walk-in fridge.
 - **Rooftop Diner**: open sky at sunset, a raised deck with ramps, umbrella tables and a water tower.
+- **Mall**: the biggest map, two floors. A long main hall with an open atrium,
+  two escalators and bridges runs from the entrance hall (fountain, stairs) to a
+  two-story food court with balconies. 14 stores you can walk into (clothes
+  racks, bookshelves, arcade machines, fish tanks, sofas...), each with a back
+  door into the service hallways behind them, so you can sneak around. Bots fill
+  this map up to 10 fighters. Change the store names and insides in the
+  `STORES` list at the top of `src/server/Maps/Mall.luau`.
 
-Soda cups on some tables give you health back.
+Soda cups on some tables and counters give you health back.
 
 **Movement:** you run faster than normal Roblox, and you can:
 
@@ -36,9 +43,9 @@ really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
 | Key | What it does |
 | --- | --- |
 | Click | Fire |
-| 1-3 or mouse scroll wheel | Switch weapons (Primary, Secondary, Melee) |
+| Hold right-click | Aim down sights: the weapon comes up to the middle of the screen and the view zooms in. How far depends on the weapon (assault rifle the most, shotgun the least; the sniper uses its scope). Shots spread less and kick less, but you walk slower |
+| 1-3, mouse scroll wheel, or click a picture | Switch weapons (Primary, Secondary, Melee) |
 | R | Reload |
-| Right-click | Zoom (sniper) |
 | G | Throw your grenade (or drop your trap) |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
 | B | Store (only in the lobby) |
@@ -54,8 +61,10 @@ weapons, dashing or sliding cancels it). Then you heal 80 health over 3
 seconds, and the ability has an 18 second cooldown, shown in the box at the
 bottom of the screen.
 
-**Weapons and the store:** your hotbar has three weapons, a Primary, a
-Secondary and a Melee, and you spawn with the Primary in your hands. You also
+**Weapons and the store:** your hotbar at the bottom of the screen shows a
+picture of each of your three weapons, a Primary, a Secondary and a Melee
+(the one in your hands is raised and outlined in its rarity color). You spawn
+with the Primary in your hands. You also
 carry a Throwable (2 grenades or traps per life, 1 Watermelon) that you throw
 with **G**; the box next to the sugar packet shows how many you have left.
 Earn coins from kills (10), finishing a match (15)
@@ -76,13 +85,16 @@ First batch of weapons:
 
 Status effects: **Burn** (damage over time), **Slow** (frozen), **Root**
 (stuck in gum), **Slip** (fall over). Anyone with an effect glows in its color.
+Your own traps never catch you (even after you respawn), and teammates'
+traps and shots don't hurt you in team modes. Your own grenades still do half
+damage to you if you stand too close.
 
 **How it looks and feels:** bright, colorful lighting with glowing tracers,
 cartoon outlines around every fighter, and your own arms (in chef sleeves)
 holding the food in first person. Weapons sway when you turn, bob when you
 run, kick when you fire, tip down when you reload, and tilt when you slide.
 Hits show a hit marker and a damage number (gold for headshots, red for the
-kill), getting hit flashes the screen edges red with an arrow pointing at
+kill), the kill feed shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
 whoever shot you, explosions shake the screen, and dashing or sliding
 widens the view for a moment.
 
@@ -109,6 +121,8 @@ All the numbers are in plain files you can edit:
 - `src/shared/GameConfig.luau`: match length, kills to win, health (`MaxHealth`), how fast health comes back (`RegenDelay`, `RegenPerSecond`), a single `DamageMultiplier` that makes every weapon stronger or weaker, coin rewards, bot count and skill, movement speeds (including crouch and lying down), the sugar packet (`Sugar`), and the field of view.
 - `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, damage falloff, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
 - `src/shared/WeaponLooks.luau`: what each food weapon looks like (built from simple shapes) and where it sits on your screen in first person (`Hold`).
+- `src/client/Viewmodel.luau`: how big weapons look in your hands (`VIEW_SIZE`). To try sizes while play-testing, type this in Studio's command bar (View > Command Bar): `game.Players:GetPlayers()[1]:SetAttribute("ViewSize", 1.2)` (20% bigger; 0.8 = smaller), or move it with `game.Players:GetPlayers()[1]:SetAttribute("ViewOffset", Vector3.new(0, 0.1, 0))` (right, up, back).
+- `src/shared/WeaponConfig.luau`: `AimByClass` sets how far each kind of weapon zooms when you aim down sights.
 - `src/server/BotOutfits.luau`: the catalog clothes, hair and hats bots wear.
 - `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
@@ -129,10 +143,12 @@ code.
   in first person, in everyone's hands, when thrown and as a trap. Add
   Attachments named `Grip` (where the right hand holds it, front facing
   forward), `Muzzle` (where shots come out) and `Support` (left hand). A
-  `Scale` attribute resizes it. Scripts inside are removed.
+  `Scale` attribute resizes it. Scripts inside are removed. It also shows up
+  as the weapon's picture in the hotbar. The 3D Cheeseburger Ropilot made is
+  already in there.
 - **FoodFightModels > Maps > (map name)**: extra models copied into that map
   every time it's built (for example `Food Court`, `Pizza Kitchen`,
-  `Rooftop Diner`, or `Lobby`). Place them around (0, 0, 0), where the maps
+  `Rooftop Diner`, `Mall`, or `Lobby`). Place them around (0, 0, 0), where the maps
   are built.
 
 ## Setting up (first time only, Windows)

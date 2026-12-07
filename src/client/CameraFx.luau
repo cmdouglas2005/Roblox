@@ -1,6 +1,6 @@
 -- CameraFx: how the camera feels. Recoil kicks the view up, explosions
--- shake it, dashing and sliding widen it for a moment (FOV punch), and the
--- sniper scope zooms it. Runs right after Roblox moves the camera each frame.
+-- shake it, dashing and sliding widen it for a moment (FOV punch), and
+-- aiming down sights zooms it in. Runs right after Roblox moves the camera each frame.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -54,10 +54,10 @@ local function onRender(dt: number)
 		shakeAmount = 0
 	end
 
-	-- Field of view: normal, zoomed (sniper), plus any punch
-	local targetFov = if FpsState.zoomed then FpsState.zoomFov else GameConfig.FieldOfView
-	currentFov += (targetFov - currentFov) * (1 - math.exp(-dt * 20))
-	local punch = if FpsState.zoomed then 0 else fovSpring.Position.X
+	-- Field of view: normal, zoomed in while aiming down sights, plus any punch
+	local targetFov = if FpsState.aiming then FpsState.aimFov else GameConfig.FieldOfView
+	currentFov += (targetFov - currentFov) * (1 - math.exp(-dt * 16))
+	local punch = if FpsState.aiming then 0 else fovSpring.Position.X
 	camera.FieldOfView = math.clamp(currentFov + punch, 5, 120)
 
 	-- Kick and shake. Roblox's camera remembers where we point it, so we
