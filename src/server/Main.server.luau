@@ -27,6 +27,10 @@ end
 local storeAction = Instance.new("RemoteFunction")
 storeAction.Name = "StoreAction"
 storeAction.Parent = remotes
+-- Loadout presets: ("Select", index) or ("Rename", index, name)
+local presetAction = Instance.new("RemoteFunction")
+presetAction.Name = "PresetAction"
+presetAction.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: any, slotNumber: any)
@@ -34,6 +38,18 @@ storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: a
 		return false, "Bad request."
 	end
 	return DataService.storeAction(player, action, weaponName, if typeof(slotNumber) == "number" then slotNumber else nil)
+end
+
+presetAction.OnServerInvoke = function(player: Player, action: any, index: any, text: any)
+	if typeof(index) ~= "number" then
+		return false, "Bad request."
+	end
+	if action == "Select" then
+		return DataService.selectPreset(player, index)
+	elseif action == "Rename" and typeof(text) == "string" and #text <= 200 then
+		return DataService.renamePreset(player, index, text)
+	end
+	return false, "Unknown action."
 end
 
 -- Settings (like the crosshair) save with the player's data

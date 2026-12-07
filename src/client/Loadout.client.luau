@@ -6,6 +6,9 @@
 -- (between matches, or after going back to the lobby when you're eaten).
 -- Weapons are sorted into pages (Assault Rifles, SMGs, ...). Each page has a
 -- free starter; buy the rest in the Store (B). Abilities and perks are free.
+-- Presets (along the top): a few saved loadouts. Click one (or press 1-5)
+-- to switch; whatever you change goes into the one you're using, and the
+-- pencil renames it.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -14,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
+local PresetData = require(script.Parent:WaitForChild("PresetData"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local Perks = require(Shared:WaitForChild("Perks"))
@@ -25,6 +29,7 @@ local player = Players.LocalPlayer
 
 local LOCKED = Color3.fromRGB(110, 100, 115)
 local SLOT_STROKE = Color3.fromRGB(80, 70, 90)
+local DARK_TEXT = Color3.fromRGB(40, 30, 20)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Loadout"
@@ -59,7 +64,7 @@ panelScale.Parent = panel
 UiKit.freeMouse(panel) -- frees the mouse from first person while it's open
 
 UiKit.text({
-	Size = UDim2.fromOffset(400, 44),
+	Size = UDim2.fromOffset(236, 44),
 	Position = UDim2.fromOffset(16, 8),
 	TextSize = 32,
 	TextColor3 = UiKit.Accent,
@@ -82,9 +87,161 @@ local messageLabel = UiKit.text({
 	Position = UDim2.new(0, 16, 1, -8),
 	TextSize = 17,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Click something to equip it. It's yours from your next spawn. Buy more weapons in the Store (B).",
+	Text = "Click something to equip it (yours from your next spawn). It saves in the preset you're using.",
 	Parent = panel,
 })
+local function say(text: string, color: Color3?)
+	messageLabel.Text = text
+	messageLabel.TextColor3 = color or Color3.new(1, 1, 1)
+end
+
+---------------------------------------------------------------- Presets (along the top)
+
+local presetBar = UiKit.frame({
+	Size = UDim2.fromOffset(528, 40),
+	Position = UDim2.fromOffset(262, 10),
+	BackgroundTransparency = 1,
+	Parent = panel,
+})
+local presetLayout = Instance.new("UIListLayout")
+presetLayout.FillDirection = Enum.FillDirection.Horizontal
+presetLayout.Padding = UDim.new(0, 6)
+presetLayout.SortOrder = Enum.SortOrder.LayoutOrder
+presetLayout.Parent = presetBar
+
+type PresetButton = { Button: TextButton, Stroke: UIStroke, Number: TextLabel, Name: TextLabel }
+local presetButtons: { PresetButton } = {}
+
+-- What's in a preset, in one line (shown when you point at it)
+local function describePreset(index: number): string
+	local preset = PresetData.list()[index]
+	if not preset then
+		return ""
+	end
+	local weapons = {}
+	for _, slot in WeaponConfig.HotbarSlots do
+		table.insert(weapons, preset.Loadout[slot] or "-")
+	end
+	return string.format("%s:  %s  |  %s  |  %s", preset.Name, table.concat(weapons, ", "), table.concat(preset.Abilities, ", "), table.concat(preset.Perks, ", "))
+end
+
+local function switchPreset(index: number)
+	if index == PresetData.active() then
+		return
+	end
+	local ok, message = PresetData.select(index)
+	if message ~= "" then
+		say(message, if ok then UiKit.Good else UiKit.Bad)
+	end
+end
+
+for i = 1, PresetData.Count do
+	local button = UiKit.button({
+		Size = UDim2.fromOffset(100, 40),
+		BackgroundColor3 = UiKit.Card,
+		Text = "",
+		LayoutOrder = i,
+		Parent = presetBar,
+	})
+	local stroke = UiKit.stroke(button, SLOT_STROKE, 2)
+	local number = UiKit.text({
+		Size = UDim2.new(0, 18, 1, 0),
+		Position = UDim2.fromOffset(5, 0),
+		TextSize = 18,
+		TextColor3 = UiKit.Accent,
+		Text = tostring(i),
+		Parent = button,
+	})
+	local name = UiKit.text({
+		Size = UDim2.new(1, -30, 1, -8),
+		Position = UDim2.fromOffset(25, 4),
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = "",
+		Parent = button,
+	})
+	local fit = Instance.new("UITextSizeConstraint")
+	fit.MaxTextSize = 15
+	fit.Parent = name
+	button.MouseButton1Click:Connect(function()
+		switchPreset(i)
+	end)
+	button.MouseEnter:Connect(function()
+		say(describePreset(i))
+	end)
+	table.insert(presetButtons, { Button = button, Stroke = stroke, Number = number, Name = name })
+end
+
+-- Renaming: the pencil opens a box over the preset you're using
+local renameButton = UiKit.button({
+	Size = UDim2.fromOffset(40, 40),
+	Position = UDim2.fromOffset(796, 10),
+	BackgroundColor3 = UiKit.Card,
+	Text = "✏️",
+	TextSize = 20,
+	Parent = panel,
+})
+UiKit.stroke(renameButton, SLOT_STROKE, 2)
+local renameBox = Instance.new("TextBox")
+renameBox.Size = UDim2.fromOffset(150, 40)
+renameBox.BackgroundColor3 = Color3.fromRGB(250, 245, 235)
+renameBox.TextColor3 = DARK_TEXT
+renameBox.PlaceholderText = "Name this preset"
+renameBox.PlaceholderColor3 = Color3.fromRGB(150, 140, 130)
+renameBox.Font = UiKit.Font
+renameBox.TextSize = 17
+renameBox.ClearTextOnFocus = false
+renameBox.Text = ""
+renameBox.ZIndex = 5
+renameBox.Visible = false
+renameBox.Parent = panel
+UiKit.corner(renameBox, 8)
+UiKit.stroke(renameBox, UiKit.Accent, 3)
+
+renameButton.MouseButton1Click:Connect(function()
+	local index = PresetData.active()
+	local preset = PresetData.list()[index]
+	renameBox.Position = UDim2.fromOffset(math.min(262 + (index - 1) * 106, 836 - 150), 10)
+	renameBox.Text = if preset then preset.Name else ""
+	renameBox.Visible = true
+	renameBox:CaptureFocus()
+	say("Type a name and press Enter.")
+end)
+-- Not longer than the server allows
+renameBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local maxLength = GameConfig.LoadoutPresets.NameLength
+	local length = utf8.len(renameBox.Text)
+	if length and length > maxLength then
+		renameBox.Text = string.sub(renameBox.Text, 1, (utf8.offset(renameBox.Text, maxLength + 1) or (#renameBox.Text + 1)) - 1)
+	end
+end)
+renameBox.FocusLost:Connect(function(enterPressed: boolean)
+	renameBox.Visible = false
+	if enterPressed then
+		local ok, message = PresetData.rename(PresetData.active(), renameBox.Text)
+		if message ~= "" then
+			say(message, if ok then UiKit.Good else UiKit.Bad)
+		end
+	end
+end)
+
+local function refreshPresets()
+	local presets = PresetData.list()
+	local active = PresetData.active()
+	for i, entry in presetButtons do
+		local preset = presets[i]
+		local isActive = i == active
+		entry.Name.Text = if preset then preset.Name else "Loadout " .. i
+		entry.Button.BackgroundColor3 = if isActive then UiKit.Accent else UiKit.Card
+		entry.Name.TextColor3 = if isActive then DARK_TEXT else Color3.new(1, 1, 1)
+		entry.Number.TextColor3 = if isActive then DARK_TEXT else UiKit.Accent
+		entry.Stroke.Color = if isActive then Color3.fromRGB(255, 240, 200) else SLOT_STROKE
+		entry.Stroke.Thickness = if isActive then 3 else 2
+	end
+end
+PresetData.onChanged(refreshPresets)
+refreshPresets()
 
 -- Left: your slots. Right: page tabs, then what you can put in the chosen slot.
 local slotColumn = UiKit.frame({
@@ -538,6 +695,9 @@ end
 
 local function setOpen(open: boolean)
 	panel.Visible = open and inLobby()
+	if not panel.Visible then
+		renameBox.Visible = false
+	end
 	if panel.Visible then
 		fitToScreen()
 		for _, entry in slotButtons do
@@ -569,9 +729,21 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		setOpen(true)
 	end
 end)
+local NUMBER_KEYS = {
+	[Enum.KeyCode.One] = 1,
+	[Enum.KeyCode.Two] = 2,
+	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+}
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == Enum.KeyCode.L then
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.L then
 		setOpen(not panel.Visible)
+	elseif panel.Visible and NUMBER_KEYS[input.KeyCode] and NUMBER_KEYS[input.KeyCode] <= PresetData.Count then
+		switchPreset(NUMBER_KEYS[input.KeyCode]) -- 1-5 switch presets while it's open
 	end
 end)
 

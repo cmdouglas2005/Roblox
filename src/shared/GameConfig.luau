@@ -53,6 +53,17 @@ local GameConfig = {
 		{ Name = "Mustard", Color = Color3.fromRGB(250, 200, 40), BrickColor = "Bright yellow" },
 	},
 
+	-- Loadout presets: saved loadouts (weapons, abilities and perks) you
+	-- switch between in the Loadout menu (L). Each one can have a name.
+	LoadoutPresets = {
+		Count = 5, -- how many each player has (the menus have room for 5, on keys 1-5)
+		NameLength = 16, -- longest name (letters)
+		-- true: you can also pick your next preset on the "You got eaten"
+		-- screen during a match (keys 1-5). Changing what's IN a preset
+		-- still only works in the lobby.
+		SwitchWhenEaten = true,
+	},
+
 	SodaHeal = 35, -- health from a soda pickup
 	SodaRespawnTime = 15, -- seconds before a soda comes back
 

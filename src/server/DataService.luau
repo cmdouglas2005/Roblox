@@ -11,10 +11,20 @@
 --   player attribute "PerkRarity_<name>" each perk's rarity (1 = Common)
 --   player attributes "Level", "XP", "XPNeeded" (see Levels.luau)
 --   player attribute "Setting_<name>" their settings, like "Setting_Crosshair"
+--   player attribute "ActivePreset"   which loadout preset they're using (1 to 5)
+--   player attribute "Presets"        JSON: every preset, as a list of
+--                                     { Name, Loadout = {slot = weapon}, Abilities, Perks }
+--
+-- Loadout presets: each player has a few saved loadouts (GameConfig
+-- LoadoutPresets). Loadout, Abilities and Perks are always the preset
+-- they're using: changing them changes that preset, and switching presets
+-- copies the other one in.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -36,7 +46,19 @@ type PlayerData = {
 	Level: number,
 	XP: number, -- toward the next level
 	Settings: { [string]: string }, -- like Crosshair = "Weapon"
+	Presets: { Preset }, -- saved loadouts (see the top of this file)
+	ActivePreset: number, -- the one in use
 }
+
+-- One saved loadout
+type Preset = {
+	Name: string,
+	Loadout: { [string]: string },
+	Abilities: { string },
+	Perks: { string },
+}
+
+local PRESET_COUNT = GameConfig.LoadoutPresets.Count
 
 local store: DataStore? = nil
 local loaded: { [Player]: PlayerData } = {}
@@ -62,7 +84,116 @@ local function defaultData(): PlayerData
 		Level = 1,
 		XP = 0,
 		Settings = settings,
+		Presets = {}, -- filled in when they load (copies of their loadout)
+		ActivePreset = 1,
 	}
+end
+
+---------------------------------------------------------------- Cleaning up saved loadouts
+
+-- Saved weapons that still exist, fit the slot and are owned; anything else
+-- goes back to the default for that slot
+local function cleanLoadout(data: PlayerData, saved: any): { [string]: string }
+	local loadout = table.clone(WeaponConfig.DefaultLoadout)
+	if type(saved) == "table" then
+		for _, slot in WeaponConfig.HotbarSlots do
+			local name = saved[slot]
+			local weapon = if type(name) == "string" then WeaponConfig.Weapons[name] else nil
+			if weapon and weapon.Slot == slot and (data.Tiers[name] or 0) > 0 then
+				loadout[slot] = name
+			end
+		end
+	end
+	return loadout
+end
+
+-- Three different abilities, one per key: saved ones that still exist, then
+-- defaults that aren't picked yet
+local function cleanAbilities(saved: any): { string }
+	local list = if type(saved) == "table" then saved else {}
+	local picks: { [number]: string } = {}
+	local used: { [string]: boolean } = {}
+	for i = 1, #WeaponConfig.AbilityKeys do
+		local name = list[i]
+		local weapon = if type(name) == "string" then WeaponConfig.Weapons[name] else nil
+		if weapon and weapon.Slot == "Throwable" and not used[name] then
+			picks[i] = name
+			used[name] = true
+		end
+	end
+	for i = 1, #WeaponConfig.AbilityKeys do
+		if not picks[i] then
+			for _, name in WeaponConfig.DefaultAbilities do
+				if not used[name] then
+					picks[i] = name
+					used[name] = true
+					break
+				end
+			end
+		end
+	end
+	local abilities = {}
+	for i = 1, #WeaponConfig.AbilityKeys do
+		abilities[i] = picks[i]
+	end
+	return abilities
+end
+
+-- Different perks, one per slot: saved ones that still exist, then a
+-- default (or any perk) that isn't picked yet
+local function cleanPerks(saved: any): { string }
+	local list = if type(saved) == "table" then saved else Perks.Default
+	local picked: { [number]: string } = {}
+	local used: { [string]: boolean } = {}
+	for i = 1, Perks.SlotCount do
+		local name = list[i]
+		if type(name) == "string" and Perks.List[name] and not used[name] then
+			picked[i] = name
+			used[name] = true
+		end
+	end
+	local spares = table.clone(Perks.Default)
+	for _, name in Perks.sortedNames() do
+		table.insert(spares, name)
+	end
+	for i = 1, Perks.SlotCount do
+		if not picked[i] then
+			for _, name in spares do
+				if not used[name] then
+					picked[i] = name
+					used[name] = true
+					break
+				end
+			end
+		end
+	end
+	local perks = {}
+	for i = 1, Perks.SlotCount do
+		perks[i] = picked[i]
+	end
+	return perks
+end
+
+---------------------------------------------------------------- Presets
+
+local function defaultPresetName(index: number): string
+	return "Loadout " .. index
+end
+
+-- What they're using now, as a preset
+local function snapshot(data: PlayerData, name: string): Preset
+	return {
+		Name = name,
+		Loadout = table.clone(data.Loadout),
+		Abilities = table.clone(data.Abilities),
+		Perks = table.clone(data.Perks),
+	}
+end
+
+-- Copy what they're using into the preset it came from
+local function syncPreset(data: PlayerData)
+	local current = data.Presets[data.ActivePreset]
+	data.Presets[data.ActivePreset] = snapshot(data, if current then current.Name else defaultPresetName(data.ActivePreset))
 end
 
 local function coinsValue(player: Player): IntValue?
@@ -105,6 +236,9 @@ local function publish(player: Player)
 	player:SetAttribute("Level", data.Level)
 	player:SetAttribute("XP", data.XP)
 	player:SetAttribute("XPNeeded", Levels.xpToNext(data.Level))
+	syncPreset(data)
+	player:SetAttribute("ActivePreset", data.ActivePreset)
+	player:SetAttribute("Presets", HttpService:JSONEncode(data.Presets))
 end
 
 local function save(player: Player)
@@ -133,77 +267,34 @@ local function load(player: Player)
 					data.Tiers[name] = math.max(data.Tiers[name] or 0, tonumber(tier) or 0)
 				end
 			end
-			for slot, name in saved.Loadout or {} do
-				local weapon = WeaponConfig.Weapons[name]
-				if weapon and weapon.Slot == slot and slot ~= "Throwable" and (data.Tiers[name] or 0) > 0 then
-					data.Loadout[slot] = name
-				end
-			end
+			data.Loadout = cleanLoadout(data, saved.Loadout)
 			-- Abilities: three different ones. Saves from before there were
 			-- three had one ability (Loadout.Throwable): it goes on E.
-			local savedAbilities = if type(saved.Abilities) == "table" then saved.Abilities else {}
+			local savedAbilities = saved.Abilities
 			local oldAbility = type(saved.Loadout) == "table" and saved.Loadout.Throwable
 			if type(saved.Abilities) ~= "table" and type(oldAbility) == "string" then
 				savedAbilities = { nil, oldAbility }
 			end
-			local abilityPicks: { [number]: string } = {}
-			local abilityUsed: { [string]: boolean } = {}
-			for i = 1, #WeaponConfig.AbilityKeys do
-				local name = savedAbilities[i]
-				local weapon = if type(name) == "string" then WeaponConfig.Weapons[name] else nil
-				if weapon and weapon.Slot == "Throwable" and not abilityUsed[name] then
-					abilityPicks[i] = name
-					abilityUsed[name] = true
-				end
-			end
-			for i = 1, #WeaponConfig.AbilityKeys do
-				if not abilityPicks[i] then
-					for _, name in WeaponConfig.DefaultAbilities do
-						if not abilityUsed[name] then
-							abilityPicks[i] = name
-							abilityUsed[name] = true
-							break
-						end
+			data.Abilities = cleanAbilities(savedAbilities)
+			data.Perks = cleanPerks(saved.Perks)
+			-- Presets (saves from before presets get copies of their loadout below)
+			if type(saved.Presets) == "table" then
+				for i = 1, PRESET_COUNT do
+					local preset = saved.Presets[i]
+					if type(preset) == "table" then
+						local name = preset.Name
+						data.Presets[i] = {
+							Name = if type(name) == "string" and #name > 0 and #name <= 200 then name else defaultPresetName(i),
+							Loadout = cleanLoadout(data, preset.Loadout),
+							Abilities = cleanAbilities(preset.Abilities),
+							Perks = cleanPerks(preset.Perks),
+						}
 					end
 				end
 			end
-			local abilities = {}
-			for i = 1, #WeaponConfig.AbilityKeys do
-				abilities[i] = abilityPicks[i]
-			end
-			data.Abilities = abilities
-			if type(saved.Perks) == "table" then
-				-- Keep saved perks that still exist (no doubles); fill any gap
-				-- with a default (or any perk) that isn't picked yet
-				local picked: { [number]: string } = {}
-				local used: { [string]: boolean } = {}
-				for i = 1, Perks.SlotCount do
-					local name = saved.Perks[i]
-					if type(name) == "string" and Perks.List[name] and not used[name] then
-						picked[i] = name
-						used[name] = true
-					end
-				end
-				local spares = table.clone(Perks.Default)
-				for _, name in Perks.sortedNames() do
-					table.insert(spares, name)
-				end
-				for i = 1, Perks.SlotCount do
-					if not picked[i] then
-						for _, name in spares do
-							if not used[name] then
-								picked[i] = name
-								used[name] = true
-								break
-							end
-						end
-					end
-				end
-				local list = {}
-				for i = 1, Perks.SlotCount do
-					list[i] = picked[i]
-				end
-				data.Perks = list
+			local active = tonumber(saved.ActivePreset)
+			if active and active == math.floor(active) and active >= 1 and active <= PRESET_COUNT then
+				data.ActivePreset = active
 			end
 			-- Levels and perk rarities
 			local level = tonumber(saved.Level)
@@ -232,8 +323,14 @@ local function load(player: Player)
 			warn("Couldn't load data for " .. player.Name .. ": " .. tostring(saved))
 		end
 	end
+	-- Every preset that wasn't saved starts as a copy of their loadout
+	for i = 1, PRESET_COUNT do
+		if not data.Presets[i] then
+			data.Presets[i] = snapshot(data, defaultPresetName(i))
+		end
+	end
 	loaded[player] = data
-	publish(player)
+	publish(player) -- (this also copies their loadout into the preset in use)
 end
 
 function DataService.getRarity(player: Player, weaponName: string): number
@@ -429,6 +526,81 @@ function DataService.storeAction(player: Player, action: string, weaponName: str
 		return true, weaponName .. " equipped for your next life."
 	end
 	return false, "Unknown action."
+end
+
+-- Switch to another loadout preset. It's yours from your next spawn.
+-- Works in the lobby, and (if GameConfig.LoadoutPresets.SwitchWhenEaten)
+-- during a match too, for the "You got eaten" screen.
+function DataService.selectPreset(player: Player, index: number): (boolean, string)
+	local data = loaded[player]
+	if not data then
+		return false, "Your data is still loading."
+	end
+	if index ~= math.floor(index) or index < 1 or index > PRESET_COUNT then
+		return false, "That preset doesn't exist."
+	end
+	if not DataService.inLobby(player) and not GameConfig.LoadoutPresets.SwitchWhenEaten then
+		return false, "You can only switch presets in the lobby."
+	end
+	local preset = data.Presets[index]
+	if index == data.ActivePreset then
+		return true, preset.Name .. " is the one you're using."
+	end
+	syncPreset(data) -- the one you're leaving keeps everything you changed
+	data.Loadout = cleanLoadout(data, preset.Loadout)
+	data.Abilities = cleanAbilities(preset.Abilities)
+	data.Perks = cleanPerks(preset.Perks)
+	data.ActivePreset = index
+	publish(player)
+	return true, string.format("Switched to %s. You'll have it from your next spawn.", preset.Name)
+end
+
+local lastRename: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Give a preset a name (Roblox's text filter checks it first). An empty
+-- name puts the number back ("Loadout 2").
+function DataService.renamePreset(player: Player, index: number, text: string): (boolean, string)
+	local data = loaded[player]
+	if not data then
+		return false, "Your data is still loading."
+	end
+	if index ~= math.floor(index) or index < 1 or index > PRESET_COUNT then
+		return false, "That preset doesn't exist."
+	end
+	if os.clock() - (lastRename[player] or -math.huge) < 1 then
+		return false, "Slow down a little."
+	end
+	lastRename[player] = os.clock()
+	-- One line, no extra spaces, not too long
+	local name = string.gsub(string.gsub(text, "%c", " "), "%s+", " ")
+	name = string.match(name, "^%s*(.-)%s*$") or ""
+	local length = utf8.len(name)
+	if not length then
+		return false, "That name has letters the game can't use."
+	end
+	local maxLength = GameConfig.LoadoutPresets.NameLength
+	if length > maxLength then
+		name = string.sub(name, 1, (utf8.offset(name, maxLength + 1) or (#name + 1)) - 1)
+	end
+	if name == "" then
+		name = defaultPresetName(index)
+	else
+		local ok, filtered = pcall(function()
+			local result = TextService:FilterStringAsync(name, player.UserId, Enum.TextFilterContext.PublicChat)
+			return result:GetNonChatStringForBroadcastAsync()
+		end)
+		if not ok or type(filtered) ~= "string" then
+			return false, "Couldn't check that name right now. Try again."
+		end
+		name = filtered
+	end
+	data = loaded[player] -- (still here after the filter?)
+	if not data then
+		return false, "Your data is still loading."
+	end
+	data.Presets[index].Name = name
+	publish(player)
+	return true, "Renamed it " .. name .. "."
 end
 
 function DataService.init(remoteFolder: Folder)

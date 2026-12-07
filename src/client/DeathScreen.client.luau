@@ -2,7 +2,8 @@
 -- much health they have left), and the camera follows them until you
 -- respawn. BACK TO LOBBY takes you to the lobby instead, where the Store (B)
 -- and Loadout (L) work. While a match is on, PLAY (or the P key) in the
--- lobby puts you back in the fight.
+-- lobby puts you back in the fight. Your loadout presets are along the
+-- bottom: click one (or press 1-5) to come back with it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local SpectateCam = require(script.Parent:WaitForChild("SpectateCam"))
+local PresetData = require(script.Parent:WaitForChild("PresetData"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
@@ -34,8 +36,9 @@ end
 
 ---------------------------------------------------------------- You got eaten
 
+local SHOW_PRESETS = GameConfig.LoadoutPresets.SwitchWhenEaten
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(460, 236),
+	Size = UDim2.fromOffset(460, if SHOW_PRESETS then 300 else 236),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.72), -- low, so you can watch whoever got you
 	BackgroundTransparency = 0.08,
@@ -45,6 +48,17 @@ local panel = UiKit.frame({
 UiKit.corner(panel, 14)
 UiKit.stroke(panel, UiKit.Bad, 3)
 UiKit.freeMouse(panel) -- so you can click the button
+-- Small screens (phones): shrink it so the bottom stays on screen
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
+local function fitToScreen()
+	local camera = workspace.CurrentCamera
+	if camera then
+		local size = camera.ViewportSize
+		local half = panel.Size.Y.Offset / 2
+		panelScale.Scale = math.clamp(math.min((size.X - 20) / panel.Size.X.Offset, (size.Y * 0.28 - 8) / half), 0.4, 1)
+	end
+end
 
 UiKit.text({
 	Size = UDim2.new(1, 0, 0, 46),
@@ -95,6 +109,85 @@ UiKit.text({
 	Text = "Shop or change your loadout, then press PLAY to jump back in",
 	Parent = panel,
 })
+
+-- Your loadout presets: pick the one you come back with
+type PresetButton = { Button: TextButton, Stroke: UIStroke, Name: TextLabel }
+local presetButtons: { PresetButton } = {}
+local presetMessage: TextLabel? = nil
+local function refreshPresets()
+	local presets = PresetData.list()
+	local active = PresetData.active()
+	for i, entry in presetButtons do
+		local preset = presets[i]
+		local isActive = i == active
+		entry.Name.Text = string.format("%d  %s", i, if preset then preset.Name else "Loadout " .. i)
+		entry.Button.BackgroundColor3 = if isActive then UiKit.Accent else UiKit.Card
+		entry.Name.TextColor3 = if isActive then DARK_TEXT else Color3.new(1, 1, 1)
+		entry.Stroke.Color = if isActive then Color3.fromRGB(255, 240, 200) else Color3.fromRGB(80, 70, 90)
+		entry.Stroke.Thickness = if isActive then 3 else 2
+	end
+end
+local function pickPreset(index: number)
+	if not panel.Visible or index > #presetButtons or index == PresetData.active() then
+		return
+	end
+	local ok, message = PresetData.select(index)
+	if presetMessage and (ok or message ~= "") then
+		local preset = PresetData.list()[index]
+		presetMessage.Text = if ok then "Coming back with " .. (if preset then preset.Name else "it") else message
+		presetMessage.TextColor3 = if ok then UiKit.Good else UiKit.Bad
+	end
+end
+if SHOW_PRESETS then
+	presetMessage = UiKit.text({
+		Size = UDim2.new(1, -20, 0, 20),
+		Position = UDim2.fromOffset(10, 226),
+		TextSize = 15,
+		TextColor3 = UiKit.Accent,
+		Text = "",
+		Parent = panel,
+	})
+	local row = UiKit.frame({
+		Size = UDim2.new(1, -16, 0, 44),
+		Position = UDim2.fromOffset(8, 248),
+		BackgroundTransparency = 1,
+		Parent = panel,
+	})
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Padding = UDim.new(0, 5)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	local width = math.floor((444 - 5 * (PresetData.Count - 1)) / PresetData.Count)
+	for i = 1, PresetData.Count do
+		local button = UiKit.button({
+			Size = UDim2.fromOffset(width, 44),
+			BackgroundColor3 = UiKit.Card,
+			Text = "",
+			LayoutOrder = i,
+			Parent = row,
+		})
+		local stroke = UiKit.stroke(button, Color3.fromRGB(80, 70, 90), 2)
+		local name = UiKit.text({
+			Size = UDim2.new(1, -10, 1, -10),
+			Position = UDim2.fromOffset(5, 5),
+			TextScaled = true,
+			TextWrapped = true,
+			Text = "",
+			Parent = button,
+		})
+		local fit = Instance.new("UITextSizeConstraint")
+		fit.MaxTextSize = 15
+		fit.Parent = name
+		button.MouseButton1Click:Connect(function()
+			pickPreset(i)
+		end)
+		table.insert(presetButtons, { Button = button, Stroke = stroke, Name = name })
+	end
+	PresetData.onChanged(refreshPresets)
+	refreshPresets()
+end
 
 -- Who got you (the kill feed says, a moment before or after you go down)
 local lastKiller: string? = nil
@@ -182,6 +275,12 @@ local function onDied()
 	healthLabel.Text = ""
 	lobbyButton.Text = "BACK TO LOBBY"
 	lobbyButton.Active = true
+	if presetMessage then
+		presetMessage.Text = "Pick your loadout for when you come back (1-" .. #presetButtons .. ")"
+		presetMessage.TextColor3 = UiKit.Accent
+	end
+	refreshPresets()
+	fitToScreen()
 	panel.Visible = true
 	-- A moment to see yourself go down, then the camera follows whoever got you
 	task.delay(0.6, function()
@@ -275,8 +374,20 @@ player:GetAttributeChangedSignal("InLobby"):Connect(function()
 end)
 updatePlay()
 
+local NUMBER_KEYS = {
+	[Enum.KeyCode.One] = 1,
+	[Enum.KeyCode.Two] = 2,
+	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+}
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == Enum.KeyCode.P then
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.P then
 		play()
+	elseif NUMBER_KEYS[input.KeyCode] and panel.Visible then
+		pickPreset(NUMBER_KEYS[input.KeyCode]) -- your next loadout
 	end
 end)

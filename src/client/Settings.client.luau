@@ -302,22 +302,23 @@ local CONTROLS = {
 	{ "Shift", "Dash (with the Hot Sauce perk)" },
 	{ "Tab (hold)", "Scoreboard" },
 	{ "B / L", "Store / Loadout (in the lobby)" },
+	{ "1-5", "Loadout presets (in the Loadout, or when eaten)" },
 	{ "V / P", "Vote menu / Play (in the lobby)" },
 	{ "E (lobby)", "Restaurants open the Store, lockers the Loadout" },
 }
 local list = Instance.new("UIListLayout")
-list.Padding = UDim.new(0, 3)
+list.Padding = UDim.new(0, 2)
 list.SortOrder = Enum.SortOrder.LayoutOrder
 list.Parent = controlsPage
 for order, row in CONTROLS do
 	local line = UiKit.frame({
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(1, 0, 0, 21),
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		Parent = controlsPage,
 	})
 	UiKit.text({
-		Size = UDim2.fromOffset(170, 22),
+		Size = UDim2.fromOffset(170, 21),
 		TextSize = 17,
 		TextColor3 = UiKit.Accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
