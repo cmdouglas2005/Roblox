@@ -3,16 +3,20 @@
 A first-person shooter set in a mall food court where every weapon is food.
 Each match is either Free-for-All (everyone fights everyone, first to 15
 kills) or Team Deathmatch (Team Ketchup against Team Mustard, first team to
-40), picked at random. Dash, slide, crouch, lie down and double jump around
-food-themed maps.
+40), picked at random. Slide, crouch and lie down around food-themed maps,
+and pick perks like double jump and dash.
 
 ## What's in the game
 
 **The lobby:** everyone waits here between matches, in third person so you
 can see your character. A menu pops up to vote for the next map (one vote
-each; click another map to move your vote). Close it with the X or **V**, and
-the VOTE button brings it back. The boxes along the sides are for practicing
-your movement.
+each; click another map to move your vote). Keep it open to play the next
+match. Close it with the X or **V** to stay in the lobby instead (to shop,
+change your loadout or practice): the match starts without you, and you can
+join it any time with **PLAY** (or **P**). The PLAY NEXT MATCH button (or
+**V**) brings the vote menu back. If nobody has the vote menu open when the
+countdown ends, the lobby waits until someone does. The boxes along the sides
+are for practicing your movement.
 
 **The maps** (picked by vote, or at random if nobody votes):
 
@@ -33,13 +37,17 @@ Soda cups on some tables and counters give you health back.
 
 | Key | Move |
 | --- | --- |
-| Shift | Dash in the direction you're moving (works in the air) |
-| Hold C or Ctrl | Crouch (smaller and harder to hit, but slower). Press it while running to **slide** first, then you stay crouched while you hold it |
-| Z | Lie down (prone): very low to the ground, crawl slowly. Press Z again or Space to get up |
-| Space in the air | Double jump (Space also gets you up, or jumps you out of a slide) |
+| Tap C or Ctrl | Crouch: down on one knee, smaller and harder to hit, but slower. Tap again to stand up |
+| Tap C or Ctrl while running | **Slide**: feet first along the floor with a burst of speed that slows down. Keep holding to stay crouched at the end |
+| Hold C or Ctrl | Lie down (prone): very low to the ground, crawl slowly. Tap C or Ctrl, or press Space, to get up |
+| Space | Jump (also gets you up, or jumps you out of a slide and keeps the speed) |
+| Shift | Dash where you're moving, works in the air (**Hot Sauce** perk only) |
+| Space in the air | Double jump (**Jumping Beans** perk only) |
 
-Everyone sees you crouch, lie down and slide, and shots hit where your body
-really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
+Everyone sees you crouch, lie down and slide (with dust flying up when you
+slide), and shots hit where your body really is. Your camera glides down and
+up instead of jumping. On phones the Crouch button works the same way (hold
+it to lie down), and a Dash button shows up if you have the Hot Sauce perk.
 
 **Other keys:**
 
@@ -53,12 +61,20 @@ really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
 | G | Use your ability: throw your grenade or drop your trap. Then it recharges |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
 | B | Store (in the lobby) |
-| L | Loadout: pick your weapons and your ability (in the lobby) |
-| V | Hide or show the vote menu (lobby) |
-| P | Play: jump back into the match after going back to the lobby |
+| L | Loadout: pick your weapons, your ability and your perks (in the lobby) |
+| V | Hide or show the vote menu (lobby). Hidden means you stay in the lobby |
+| P | Play: jump into the match from the lobby |
+| K | Show or hide the list of controls (it shows for a few seconds when you join, then fades) |
 
 There's no mouse pointer while you play (just the crosshair). It comes back
 when a menu is open.
+
+**Crosshairs:** each kind of weapon has its own: a cross for assault rifles,
+a T for SMGs and machine pistols, a big cross for LMGs, a circle for
+shotguns, side lines for pistols, a ring for snipers (before the scope comes
+up), a ^ with drop marks for rocket launchers, and slashes for melee. The
+lines spread apart to show how far shots can spread. Click **SETTINGS** in
+the lobby to pick one style for every weapon and its color; it's saved.
 
 **Health:** everyone has 200 health. After 5 seconds without getting hit,
 health slowly comes back by itself. Most guns do less damage far away, so
@@ -66,9 +82,9 @@ each weapon has a range it's best at.
 
 **Sugar packet (H):** press H to pour a sugar packet into your mouth. Pouring
 takes about a second and you can't shoot while you do it (shooting, switching
-weapons, dashing or sliding cancels it). Then you heal 80 health over 3
-seconds, and the ability has an 18 second cooldown, shown in the box at the
-bottom of the screen.
+weapons, dashing or sliding cancels it). Then you heal 80 health quickly
+(over 1.2 seconds), and the ability has an 18 second cooldown, shown in the
+box at the bottom of the screen.
 
 **Weapons and the store:** your hotbar at the bottom of the screen shows a
 picture of each of your three weapons, a Primary, a Secondary and a Melee
@@ -81,22 +97,66 @@ it, then it recharges: the box next to the sugar packet shows a picture of it
 and drains while it recharges (Meatball 12 s, Banana Peel 14 s, Slushie 15 s,
 Bubble Gum 16 s, Watermelon 20 s).
 
-Earn coins from kills (10), finishing a match (15) and winning (50), then
-press **B** to buy new food weapons and upgrade their rarity (Common,
-Uncommon, Rare, Epic, Legendary, Mythic). Each upgrade adds damage and ammo.
-Every weapon is made by a food court "faction" that gives it a small bonus.
-Equip what you own in the Loadout (**L**), which shows a 3D picture of each
-weapon. The store and loadout only work in the lobby, so nobody changes
-weapons mid-fight.
+Earn coins from kills (10), assists (3, see below), finishing a match (15)
+and winning (50), then press **B** to buy new food weapons and upgrade their
+rarity (Common, Uncommon, Rare, Epic, Legendary, Mythic). Each upgrade adds
+damage and ammo. Every weapon is made by a food court "faction" that gives it
+a small bonus. Equip what you own in the Loadout (**L**), which shows a 3D
+picture of each weapon. The store and loadout only work in the lobby, so
+nobody changes weapons mid-fight.
 
-First batch of weapons:
+Weapons are sorted into pages, and every page has a free starter:
 
-| Slot | Weapons |
+| Slot | Pages |
 | --- | --- |
-| Primary | Cheeseburger (assault rifle), Ketchup Bottle and Boba Tea (SMGs), Bucket of Chicken (LMG), Footlong Hot Dog (sniper), Popcorn Bucket (shotgun), Oversized Burrito (rocket launcher) |
-| Secondary | Mustard Bottle (pistol), Hot Sauce Bottle (burning pistol), Juice Box (burst pistol) |
-| Melee | Baguette (bat), Pizza Cutter (knife) |
+| Primary | Assault Rifles, SMGs, Shotguns, Snipers |
+| Secondary | Pistols (and pocket shotguns), LMGs, Rocket Launchers |
+| Melee | Everything you swing |
+| Ability (free) | Grenades, Traps |
+
+Weapons in this batch:
+
+| Page | Weapons |
+| --- | --- |
+| Assault Rifles | Cheeseburger (starter), Pepperoni Pizza, Taco (3-round burst), Orange Chicken (slows) |
+| SMGs | Ketchup Bottle (starter), Boba Tea, French Fry Carton, Chicken Nugget Box |
+| Shotguns | Popcorn Bucket (starter), Hard-Shell Taco (burns), Fortune Cookie, Waffle Cone (slows), Double-Barrel Corn Dog |
+| Snipers | Footlong Hot Dog (starter), Churro (marksman), Shish Kebab (heavy) |
+| Pistols | Mustard Bottle (starter), Hot Sauce Bottle, Juice Box, Soy Sauce Dispenser, Wasabi Tube, Coffee Cup (hand cannon), Candy Dispenser and Whipped Cream Can (automatic), Mini Corn Dog and Salt Shaker (pocket shotguns) |
+| LMGs | Bucket of Chicken (starter), Whole Pizza, Loaded Nachos (burns), Takeout Box |
+| Rocket Launchers | Oversized Burrito (starter), Giant Soda Cup (big push), Sub Sandwich, Giant Smoothie (slows), Stuffed Calzone (burns) |
+| Melee | Baguette (starter), Pizza Cutter |
 | Ability (free) | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
+
+LMGs and rocket launchers are held in both hands even though they're
+Secondaries. If you had one equipped as a Primary before, your Primary went
+back to the starter.
+
+**Perks:** two free passive perks, picked in the Loadout (**L**). They work
+all the time (bots get two random ones):
+
+| Perk | What it does |
+| --- | --- |
+| 🧀 Extra Cheese | +25 max health |
+| ☕ Espresso Shot | Reload 25% faster |
+| 🍟 Fast Food | Run 8% faster |
+| 🍽️ Second Helping | Ability (G) recharges 30% faster |
+| 🍭 Sugar Rush | Sugar packet (H) recharges 35% faster |
+| 🥡 Leftovers | 40 health back for every kill |
+| ♨️ Hot Plate | Health starts coming back after 2.5 seconds instead of 5 |
+| 🔨 Tenderizer | Melee (and F) does 30% more damage |
+| 🍕 Thick Crust | 25% less damage from explosions |
+| 🛍️ Doggy Bag | 30% bigger magazines |
+| 🥫 Jumping Beans | Double jump |
+| 🌶️ Hot Sauce | Dash (Shift) |
+
+Everyone starts with Fast Food and Espresso Shot. Change perks in
+`src/shared/Perks.luau`.
+
+**Assists:** do more than 25% of someone's health in damage in the 15
+seconds before someone else finishes them and you get an assist and 25% of
+the kill coins. Change it with `AssistDamage`, `AssistShare` and
+`AssistWindow` in `src/shared/GameConfig.luau`.
 
 Status effects: **Burn** (damage over time), **Slow** (frozen), **Root**
 (stuck in gum), **Slip** (fall over). Anyone with an effect glows in its color.
@@ -134,7 +194,8 @@ Each match is 2.5 minutes, and its mode is picked at random:
 A banner at the start says which mode it is (and your team). The top 10
 fighters show across the top of the screen with their face and kills (bots
 included; in Team Deathmatch each face has its team's color). If you're
-further down, your own spot shows at the end.
+further down, your own spot shows at the end. On phones the bar is smaller
+and shows the top 3: tap the arrow at its end to see all 10.
 
 **When you get eaten:** you see who got you and what with, and you're back
 in 3 seconds. Or press **BACK TO LOBBY** to go shopping or change your
@@ -154,12 +215,14 @@ All the numbers are in plain files you can edit:
 - `src/client/Viewmodel.luau`: how big weapons look in your hands (`VIEW_SIZE`). To try sizes while play-testing, type this in Studio's command bar (View > Command Bar): `game.Players:GetPlayers()[1]:SetAttribute("ViewSize", 1.2)` (20% bigger; 0.8 = smaller), or move it with `game.Players:GetPlayers()[1]:SetAttribute("ViewOffset", Vector3.new(0, 0.1, 0))` (right, up, back).
 - `src/shared/WeaponConfig.luau`: `AimByClass` sets how far each kind of weapon zooms when you aim down sights.
 - `src/server/BotOutfits.luau`: the catalog clothes, hair and hats bots wear.
-- `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down.
+- `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down, the poses, and where the camera sits.
+- `src/shared/Perks.luau`: the perks and what they do.
+- `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, and the colors in Settings.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
   extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
   comes with, because two of each washes the picture out.
-- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the top 10 bar (`TopTen`), the menus (`Store`, `Loadout`, `VoteMenu`, `DeathScreen`), movement and weapons.
+- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 

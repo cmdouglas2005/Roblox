@@ -5,11 +5,14 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local WeaponConfig = require(Shared.WeaponConfig)
 local WeaponLooks = require(Shared.WeaponLooks)
+local Perks = require(Shared.Perks)
 
 local WeaponFactory = {}
 
--- Builds a Tool for a weapon at a rarity (1 = Common)
-function WeaponFactory.build(weaponName: string, rarity: number): Tool?
+-- Builds a Tool for a weapon at a rarity (1 = Common). perks: the
+-- holder's combined perks (Perks.combine), for bigger magazines and faster
+-- reloads. The tool's MagSize and ReloadTime attributes include them.
+function WeaponFactory.build(weaponName: string, rarity: number, perks: Perks.Totals?): Tool?
 	local stats = WeaponConfig.getStats(weaponName, rarity)
 	if not stats then
 		return nil
@@ -23,8 +26,14 @@ function WeaponFactory.build(weaponName: string, rarity: number): Tool?
 	tool:SetAttribute("Rarity", rarity)
 	tool:SetAttribute("Slot", stats.Slot)
 	if stats.MagSize then
-		tool:SetAttribute("Ammo", stats.MagSize)
-		tool:SetAttribute("MagSize", stats.MagSize)
+		-- Doggy Bag perk: bigger magazines (rounded down, so a 2-shot stays 2)
+		local magSize = math.max(stats.MagSize, math.floor(stats.MagSize * (if perks then perks.Mag else 1)))
+		tool:SetAttribute("Ammo", magSize)
+		tool:SetAttribute("MagSize", magSize)
+	end
+	if stats.ReloadTime then
+		-- Espresso Shot perk: faster reloads
+		tool:SetAttribute("ReloadTime", stats.ReloadTime * (if perks then perks.Reload else 1))
 	end
 
 	local model, offsets = WeaponLooks.build(weaponName, false, stats.Look)

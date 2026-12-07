@@ -67,7 +67,8 @@ function Lobby.build()
 	})
 	MapKit.sign(help, Enum.NormalId.Back, "Vote in the menu  -  B: Store  -  L: Loadout", Color3.fromRGB(255, 230, 120))
 
-	-- Practice boxes: each one is taller, so you need a double jump or dash
+	-- Practice boxes: each one is taller, so you need a dash (or a double
+	-- jump, with the Jumping Beans perk)
 	for side = -1, 1, 2 do
 		for i = 1, 4 do
 			local height = 3 * i

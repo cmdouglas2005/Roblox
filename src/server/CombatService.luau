@@ -17,6 +17,12 @@
 -- (workspace:GetServerTimeNow()) when it can be thrown again.
 --
 -- F swings your melee weapon without switching to it (CombatService.quickMelee).
+--
+-- Perks (shared/Perks.luau) are character attributes set at spawn, like
+-- PerkMelee (melee damage) or PerkBlast (explosion damage you take).
+--
+-- Everyone's damage on each fighter is written down for a little while, so
+-- whoever helped with a kill gets an assist (CombatService.recentDamage).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -25,6 +31,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local WeaponConfig = require(Shared.WeaponConfig)
 local WeaponLooks = require(Shared.WeaponLooks)
+local Perks = require(Shared.Perks)
 local StatusEffects = require(script.Parent.StatusEffects)
 local Vfx = require(script.Parent.Vfx)
 
@@ -45,6 +52,10 @@ local traps: { { Model: Model, Position: Vector3, Owner: Attacker, Stats: any } 
 local nextProjectileId = 0
 
 local statsCache: { [string]: any } = {}
+
+-- Who has hurt each fighter lately: damageLog[humanoid][attacker name]
+type DamageEntry = { Damage: number, At: number }
+local damageLog: { [Humanoid]: { [string]: DamageEntry } } = setmetatable({}, { __mode = "k" }) :: any
 local function statsByName(weaponName: string, rarity: number)
 	local key = weaponName .. "#" .. tostring(rarity)
 	if statsCache[key] == nil then
@@ -150,7 +161,25 @@ local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number
 		humanoid:SetAttribute("LastWeapon", weaponName)
 		humanoid:SetAttribute("LastHitTime", os.clock())
 	end
+	local before = humanoid.Health
 	humanoid:TakeDamage(amount)
+	local dealt = before - math.max(humanoid.Health, 0)
+	if not isSelf and dealt > 0 then
+		-- Write it down for assists
+		local log = damageLog[humanoid]
+		if not log then
+			log = {}
+			damageLog[humanoid] = log
+		end
+		local entry = log[attacker.Name]
+		local now = os.clock()
+		if entry and now - entry.At <= (GameConfig.AssistWindow or 15) then
+			entry.Damage += dealt
+			entry.At = now
+		else
+			log[attacker.Name] = { Damage = dealt, At = now }
+		end
+	end
 
 	local victimRoot = rootOf(victimModel)
 	local where = hitPosition or (victimRoot and victimRoot.Position) or Vector3.zero
@@ -282,12 +311,13 @@ local function explode(attacker: Attacker, position: Vector3, stats)
 				if isSelf then
 					damage = 0
 				end
+				damage *= (target:GetAttribute("PerkBlast") :: number?) or 1 -- Thick Crust perk
 				if damage > 0 then
 					dealDamage(attacker, humanoid, damage, stats.Name, false, root.Position)
 				end
 				applyEffect(attacker, humanoid, stats)
 				local away = if distance < 0.1 then Vector3.new(0, 1, 0) else offset.Unit
-				push(target, (away + Vector3.new(0, 0.6, 0)) * 45)
+				push(target, (away + Vector3.new(0, 0.6, 0)) * (stats.Knockback or 45))
 			end
 		end
 	end
@@ -358,7 +388,8 @@ local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3
 	end
 
 	if bestHumanoid and bestRoot then
-		dealDamage(attacker, bestHumanoid, stats.Damage, tool.Name, false, bestRoot.Position)
+		local damage = stats.Damage * ((attacker.Character:GetAttribute("PerkMelee") :: number?) or 1) -- Tenderizer perk
+		dealDamage(attacker, bestHumanoid, damage, tool.Name, false, bestRoot.Position)
 		applyEffect(attacker, bestHumanoid, stats)
 		Vfx.bonk(bestRoot.Position)
 		local flat = Vector3.new(direction.X, 0, direction.Z)
@@ -439,7 +470,8 @@ local function updateRegen(dt: number)
 		local humanoid = target:FindFirstChildOfClass("Humanoid")
 		if humanoid and humanoid.Health > 0 and humanoid.Health < humanoid.MaxHealth then
 			local last = humanoid:GetAttribute("LastDamagedAt") or 0
-			if now - last >= (GameConfig.RegenDelay or 5) then
+			local delay = (target:GetAttribute("PerkRegenDelay") :: number?) or GameConfig.RegenDelay or 5 -- Hot Plate perk
+			if now - last >= delay then
 				humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + perSecond * dt)
 			end
 		end
@@ -557,7 +589,10 @@ function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
 		return false
 	end
 	lastThrown[character] = now
-	character:SetAttribute("AbilityReadyAt", serverNow + (stats.AbilityCooldown or 12))
+	-- Second Helping perk makes it recharge faster
+	local recharge = (stats.AbilityCooldown or 12) * ((character:GetAttribute("PerkAbility") :: number?) or 1)
+	character:SetAttribute("AbilityCooldownTotal", recharge)
+	character:SetAttribute("AbilityReadyAt", serverNow + recharge)
 	if stats.Sound then
 		-- The thrower's computer plays its own sound
 		Vfx.sound(attacker.Player, stats.Sound, head.Position, 0.6)
@@ -623,21 +658,68 @@ function CombatService.quickMelee(attacker: Attacker, aimPoint: Vector3): boolea
 end
 
 -- Refill the magazine after the reload time. Throwables don't reload.
+-- The tool's MagSize and ReloadTime attributes include perks (Doggy Bag,
+-- Espresso Shot).
 function CombatService.reload(tool: Tool)
 	local stats = statsFor(tool)
 	if not stats or not stats.ReloadTime or not stats.MagSize then
 		return
 	end
-	if tool:GetAttribute("Reloading") or (tool:GetAttribute("Ammo") or 0) >= stats.MagSize then
+	local magSize = (tool:GetAttribute("MagSize") :: number?) or stats.MagSize
+	local reloadTime = (tool:GetAttribute("ReloadTime") :: number?) or stats.ReloadTime
+	if tool:GetAttribute("Reloading") or (tool:GetAttribute("Ammo") or 0) >= magSize then
 		return
 	end
 	tool:SetAttribute("Reloading", true)
-	task.delay(stats.ReloadTime, function()
+	task.delay(reloadTime, function()
 		if tool.Parent then
-			tool:SetAttribute("Ammo", stats.MagSize)
+			tool:SetAttribute("Ammo", magSize)
 			tool:SetAttribute("Reloading", false)
 		end
 	end)
+end
+
+-- How much damage each attacker did to this fighter in the last few
+-- seconds: { [attacker name] = damage }. Used for assists.
+function CombatService.recentDamage(humanoid: Humanoid, window: number): { [string]: number }
+	local result = {}
+	local log = damageLog[humanoid]
+	if log then
+		local now = os.clock()
+		for name, entry in log do
+			if now - entry.At <= window then
+				result[name] = entry.Damage
+			end
+		end
+	end
+	return result
+end
+
+-- Turn on a fighter's passive perks for this life (see shared/Perks.luau):
+-- sets the Perk* attributes and their health. Returns the perks' combined
+-- numbers, for building their weapons (WeaponFactory.build).
+function CombatService.applyPerks(character: Model, names: { string }): Perks.Totals
+	local totals = Perks.combine(names)
+	for key, attribute in Perks.Attributes do
+		local value = (totals :: any)[key]
+		character:SetAttribute(attribute, if value == false then nil else value)
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.MaxHealth = GameConfig.MaxHealth + totals.MaxHealth -- Extra Cheese perk
+		humanoid.Health = humanoid.MaxHealth
+	end
+	return totals
+end
+
+-- A fighter's character by name (players and bots), or nil
+function CombatService.findFighter(name: string): Model?
+	for _, model in allTargets() do
+		if model.Name == name then
+			return model
+		end
+	end
+	return nil
 end
 
 function CombatService.clearTraps()

@@ -12,12 +12,21 @@
 --   ModeName     the game mode being played ("Random" in the lobby)
 --   VoteOptions  JSON list of maps to vote for
 --   VoteCounts   JSON vote counts
---   Scoreboard   JSON list of everyone's kills and deaths (players and bots)
+--   Scoreboard   JSON list of everyone's kills, deaths and assists (players and bots)
 --   TeamScores   JSON team kills in team modes, like {"Ketchup": 12, "Mustard": 9}
 --
 -- A player who gets eaten can go back to the lobby (to change their loadout
 -- or shop) and jump back into the match from there. While they're there,
 -- their player attribute "InLobby" is true.
+--
+-- Only players who keep the vote menu open are "ready" and get sent into
+-- the next match. Anyone who closed it stays in the lobby (shopping,
+-- practicing) and can join the match with PLAY. If nobody is ready when the
+-- countdown ends, the lobby waits for someone.
+--
+-- Assists: hurt someone for over 25% of their health (GameConfig.AssistDamage)
+-- shortly before someone else finishes them and you get an assist and 25%
+-- of the kill coins (GameConfig.AssistShare).
 
 local Debris = game:GetService("Debris")
 local HttpService = game:GetService("HttpService")
@@ -28,6 +37,7 @@ local Teams = game:GetService("Teams")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local Perks = require(ReplicatedStorage.Shared.Perks)
 local Maps = require(script.Parent.Maps)
 local MapKit = require(script.Parent.Maps.MapKit)
 local Lobby = require(script.Parent.Lobby)
@@ -47,10 +57,12 @@ local someoneWon = false
 local currentSpawns: { Vector3 } = {}
 local lastMapName: string? = nil
 
--- Scores for this match, by name: { Kills, Deaths, IsBot }
-local scores: { [string]: { Kills: number, Deaths: number, IsBot: boolean } } = {}
+-- Scores for this match, by name: { Kills, Deaths, Assists, IsBot }
+local scores: { [string]: { Kills: number, Deaths: number, Assists: number, IsBot: boolean } } = {}
 -- Votes by player (one map vote each)
 local votes: { [Player]: { Map: string? } } = {}
+-- Players who closed the vote menu: they stay in the lobby when the match starts
+local notReady: { [Player]: boolean } = {}
 
 -- The mode being played, and in team modes who is on which team (players
 -- and bots, by name) and each team's kills
@@ -92,7 +104,7 @@ end
 local function publishScoreboard()
 	local list = {}
 	for name, score in scores do
-		table.insert(list, { Name = name, Kills = score.Kills, Deaths = score.Deaths, Bot = score.IsBot, Team = teamOfName[name] })
+		table.insert(list, { Name = name, Kills = score.Kills, Deaths = score.Deaths, Assists = score.Assists, Bot = score.IsBot, Team = teamOfName[name] })
 	end
 	table.sort(list, function(a, b)
 		if a.Kills ~= b.Kills then
@@ -171,7 +183,7 @@ end
 
 local function scoreFor(name: string, isBot: boolean)
 	if not scores[name] then
-		scores[name] = { Kills = 0, Deaths = 0, IsBot = isBot }
+		scores[name] = { Kills = 0, Deaths = 0, Assists = 0, IsBot = isBot }
 	end
 	return scores[name]
 end
@@ -220,7 +232,29 @@ function RoundService.onDeath(victimName: string, humanoid: Humanoid, victimIsBo
 				someoneWon = true
 			end
 		end
+		-- Assists: everyone else who did enough damage lately
+		local needed = humanoid.MaxHealth * GameConfig.AssistDamage
+		for helperName, damage in CombatService.recentDamage(humanoid, GameConfig.AssistWindow) do
+			if helperName ~= killerName and helperName ~= victimName and damage > needed then
+				local helperPlayer = Players:FindFirstChild(helperName)
+				local isPlayer = helperPlayer ~= nil and helperPlayer:IsA("Player")
+				scoreFor(helperName, not isPlayer).Assists += 1
+				if isPlayer then
+					local coins = math.max(1, math.floor(GameConfig.KillReward * GameConfig.AssistShare + 0.5))
+					DataService.addCoins(helperPlayer :: Player, coins)
+					remotes.Assist:FireClient(helperPlayer, victimName, coins)
+				end
+			end
+		end
 		publishScoreboard()
+	end
+
+	-- Leftovers perk: health back for the kill
+	local killer = if killerName then CombatService.findFighter(killerName) else nil
+	local healAmount = killer and killer:GetAttribute("PerkKillHeal")
+	local killerHumanoid = killer and killer:FindFirstChildOfClass("Humanoid")
+	if typeof(healAmount) == "number" and healAmount > 0 and killerHumanoid and killerHumanoid.Health > 0 then
+		killerHumanoid.Health = math.min(killerHumanoid.MaxHealth, killerHumanoid.Health + healAmount)
 	end
 
 	remotes.KillFeed:FireAllClients(killerName, victimName, weapon)
@@ -256,18 +290,19 @@ function RoundService.pickSpawn(forModel: Model?): CFrame
 end
 
 -- Primary, Secondary and Melee go in the hotbar (keys 1-3), and you start
--- with the Primary in your hands. The throwable isn't in the hotbar: you
--- carry a few and throw them with G.
+-- with the Primary in your hands. The ability (a grenade or trap) isn't in
+-- the hotbar: it's thrown with G. Perks switch on here too.
 local function giveLoadout(player: Player, character: Model)
 	local backpack = player:WaitForChild("Backpack")
 	local primary: Tool? = nil
+	local perks = CombatService.applyPerks(character, DataService.getPerks(player))
 	CombatService.giveThrowables(character, nil)
 	for _, item in DataService.getLoadout(player) do
 		local weapon = WeaponConfig.Weapons[item.Name]
 		if weapon.Slot == "Throwable" then
 			CombatService.giveThrowables(character, item.Name)
 		elseif table.find(WeaponConfig.HotbarSlots, weapon.Slot) then
-			local tool = WeaponFactory.build(item.Name, item.Rarity)
+			local tool = WeaponFactory.build(item.Name, item.Rarity, perks)
 			if tool then
 				tool.Parent = backpack
 				if weapon.Slot == "Primary" then
@@ -292,6 +327,8 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 	humanoid.MaxHealth = GameConfig.MaxHealth
 	humanoid.Health = GameConfig.MaxHealth
+	-- Perks work in the lobby too (like double jump on the practice boxes)
+	CombatService.applyPerks(character, DataService.getPerks(player))
 	humanoid.WalkSpeed = GameConfig.Movement.WalkSpeed
 	humanoid.UseJumpPower = true
 	humanoid.JumpPower = GameConfig.Movement.JumpPower
@@ -320,8 +357,24 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 end
 
+-- True if this character is in the lobby room (not out on a map)
+local function inLobbyRoom(character: Model): boolean
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return root ~= nil and (root.Position - Lobby.Origin).Magnitude < 100
+end
+
 local function onPlayerAdded(player: Player)
 	setupLeaderstats(player)
+	-- Picked new perks in the lobby? They work right away there (in a
+	-- match they start from your next spawn)
+	for i = 1, Perks.SlotCount do
+		player:GetAttributeChangedSignal("Perk_" .. i):Connect(function()
+			local character = player.Character
+			if character and DataService.inLobby(player) and inLobbyRoom(character) then
+				CombatService.applyPerks(character, DataService.getPerks(player))
+			end
+		end)
+	end
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
 	end)
@@ -384,6 +437,32 @@ local function respawnEveryone()
 		task.spawn(function()
 			player:LoadCharacterAsync()
 		end)
+	end
+end
+
+-- Players who kept the vote menu open (they go into the next match)
+local function readyPlayers(): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		if not notReady[player] then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Start of a match: ready players go in. Everyone else stays where they are
+-- in the lobby and can join with PLAY.
+local function sendReadyPlayersIn()
+	for _, player in Players:GetPlayers() do
+		if notReady[player] then
+			player:SetAttribute("InLobby", true)
+		else
+			player:SetAttribute("InLobby", nil)
+			task.spawn(function()
+				player:LoadCharacterAsync()
+			end)
+		end
 	end
 end
 
@@ -482,14 +561,30 @@ end
 ---------------------------------------------------------------- Main loop
 
 local function runRound()
-	-- Lobby: vote for the next map and mode
+	-- Lobby: vote for the next map. If nobody is ready (everyone closed the
+	-- vote menu) when time runs out, wait for someone, then start soon after.
 	table.clear(votes)
+	table.clear(notReady) -- the vote menu opens for everyone again
 	Graphics.applyLighting(nil)
 	ReplicatedStorage:SetAttribute("ModeName", "Random")
-	for t = GameConfig.IntermissionLength, 1, -1 do
+	local lobbyTime = GameConfig.IntermissionLength
+	local waiting = false
+	while true do
+		local anyoneReady = #readyPlayers() > 0
+		if waiting and anyoneReady then
+			waiting = false
+			lobbyTime = 3 -- someone wants to play: start in a moment
+		end
+		if lobbyTime < 1 then
+			if anyoneReady then
+				break
+			end
+			waiting = true
+		end
 		ReplicatedStorage:SetAttribute("MapName", leading(countVotes()))
-		setState("Intermission", t, "")
+		setState("Intermission", math.max(lobbyTime, 0), if waiting then "Waiting for players. Press V to play!" else "")
 		task.wait(1)
+		lobbyTime -= 1
 	end
 	local map = mapByName(pickWinner(countVotes(), lastMapName))
 	currentMode = GameConfig.Modes[math.random(1, #GameConfig.Modes)]
@@ -505,7 +600,7 @@ local function runRound()
 		for _, info in GameConfig.Teams do
 			teamScores[info.Name] = 0
 		end
-		local everyone = Players:GetPlayers()
+		local everyone = readyPlayers() -- the rest get a team if they join later
 		for i = #everyone, 2, -1 do
 			local j = math.random(1, i)
 			everyone[i], everyone[j] = everyone[j], everyone[i]
@@ -520,8 +615,8 @@ local function runRound()
 	resetScores()
 	someoneWon = false
 	matchActive = true
-	respawnEveryone()
-	BotService.fill(math.max(0, (map.Fighters or GameConfig.FillWithBotsTo) - #Players:GetPlayers()))
+	sendReadyPlayersIn()
+	BotService.fill(math.max(0, (map.Fighters or GameConfig.FillWithBotsTo) - #readyPlayers()))
 
 	for t = GameConfig.RoundLength, 0, -1 do
 		setState("Playing", t, "")
@@ -583,7 +678,18 @@ function RoundService.init(remoteFolder: Folder, botService)
 		end
 		countVotes()
 	end)
+	-- The vote menu is open (ready to play) or closed (staying in the lobby)
+	remotes.SetReady.OnServerEvent:Connect(function(player: Player, ready: any)
+		if typeof(ready) == "boolean" and ReplicatedStorage:GetAttribute("RoundState") == "Intermission" then
+			if ready then
+				notReady[player] = nil
+			else
+				notReady[player] = true
+			end
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
+		notReady[player] = nil
 		votes[player] = nil
 		teamOfName[player.Name] = nil
 	end)

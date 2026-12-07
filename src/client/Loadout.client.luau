@@ -1,8 +1,10 @@
 -- Loadout: pick what you take into a match: a Primary, a Secondary, a
--- Melee weapon and an Ability (a grenade or trap you use with G, which
--- recharges). Open it with the Loadout button or the L key in the lobby
+-- Melee weapon, an Ability (a grenade or trap you use with G, which
+-- recharges) and 2 Perks (passive bonuses, like double jump or faster
+-- reloads). Open it with the Loadout button or the L key in the lobby
 -- (between matches, or after going back to the lobby when you're eaten).
--- Weapons you own show up here; buy more in the Store (B). Abilities are free.
+-- Weapons are sorted into pages (Assault Rifles, SMGs, ...). Each page has a
+-- free starter; buy the rest in the Store (B). Abilities and perks are free.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,10 +14,15 @@ local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local Perks = require(Shared:WaitForChild("Perks"))
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local storeAction = remotes:WaitForChild("StoreAction") :: RemoteFunction
 
 local player = Players.LocalPlayer
+
+local LOCKED = Color3.fromRGB(110, 100, 115)
+local SLOT_STROKE = Color3.fromRGB(80, 70, 90)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Loadout"
@@ -35,7 +42,7 @@ local openButton = UiKit.button({
 })
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(860, 540),
+	Size = UDim2.fromOffset(900, 560),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Visible = false,
@@ -43,6 +50,9 @@ local panel = UiKit.frame({
 })
 UiKit.corner(panel, 14)
 UiKit.stroke(panel, UiKit.Accent, 3)
+-- Small screens (phones): shrink the whole menu to fit
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
 
 UiKit.freeMouse(panel) -- frees the mouse from first person while it's open
 
@@ -74,21 +84,33 @@ local messageLabel = UiKit.text({
 	Parent = panel,
 })
 
--- Left: your four slots. Right: what you can put in the chosen slot.
+-- Left: your slots. Right: page tabs, then what you can put in the chosen slot.
 local slotColumn = UiKit.frame({
-	Size = UDim2.fromOffset(240, 452),
+	Size = UDim2.fromOffset(250, 460),
 	Position = UDim2.fromOffset(16, 56),
 	BackgroundTransparency = 1,
 	Parent = panel,
 })
 local slotLayout = Instance.new("UIListLayout")
-slotLayout.Padding = UDim.new(0, 8)
+slotLayout.Padding = UDim.new(0, 7)
 slotLayout.SortOrder = Enum.SortOrder.LayoutOrder
 slotLayout.Parent = slotColumn
 
+local tabRow = UiKit.frame({
+	Size = UDim2.new(1, -298, 0, 34),
+	Position = UDim2.fromOffset(282, 58),
+	BackgroundTransparency = 1,
+	Parent = panel,
+})
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabRow
+
 local optionList = Instance.new("ScrollingFrame")
-optionList.Size = UDim2.new(1, -288, 0, 446)
-optionList.Position = UDim2.fromOffset(272, 58)
+optionList.Size = UDim2.new(1, -298, 0, 412)
+optionList.Position = UDim2.fromOffset(282, 100)
 optionList.BackgroundTransparency = 1
 optionList.BorderSizePixel = 0
 optionList.ScrollBarThickness = 8
@@ -96,19 +118,30 @@ optionList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 optionList.CanvasSize = UDim2.new()
 optionList.Parent = panel
 local grid = Instance.new("UIGridLayout")
-grid.CellSize = UDim2.fromOffset(176, 160)
+grid.CellSize = UDim2.fromOffset(186, 160)
 grid.CellPadding = UDim2.fromOffset(10, 10)
 grid.SortOrder = Enum.SortOrder.LayoutOrder
 grid.Parent = optionList
 
+-- The slots: the 4 weapon slots, then the perk slots ("Perk1", "Perk2")
+local SLOTS: { string } = table.clone(WeaponConfig.Slots)
+for i = 1, Perks.SlotCount do
+	table.insert(SLOTS, "Perk" .. i)
+end
+local function perkNumber(slot: string): number?
+	return tonumber(string.match(slot, "^Perk(%d+)$"))
+end
+
 local currentSlot = "Primary"
+local currentPage: { [string]: number } = {} -- page shown for each weapon slot
 
 local function ownedRarity(name: string): number
 	return player:GetAttribute("Rarity_" .. WeaponConfig.attributeName(name)) or 0
 end
 
 local function equipped(slot: string): string?
-	local name = player:GetAttribute("Loadout_" .. slot)
+	local number = perkNumber(slot)
+	local name = if number then player:GetAttribute("Perk_" .. number) else player:GetAttribute("Loadout_" .. slot)
 	return if typeof(name) == "string" then name else nil
 end
 
@@ -121,34 +154,55 @@ local function picture(parent: GuiObject, size: UDim2, position: UDim2): Viewpor
 	return view
 end
 
--- The four slot buttons
-type SlotButton = { Button: TextButton, View: ViewportFrame, Name: TextLabel, Stroke: UIStroke, Shown: string? }
+---------------------------------------------------------------- Slot buttons (left)
+
+type SlotButton = {
+	Button: TextButton,
+	View: ViewportFrame?,
+	Icon: TextLabel?,
+	Name: TextLabel,
+	Stroke: UIStroke,
+	Shown: string?,
+}
 local slotButtons: { [string]: SlotButton } = {}
 local refresh -- defined below
 
-for order, slot in WeaponConfig.Slots do
+for order, slot in SLOTS do
+	local number = perkNumber(slot)
 	local button = UiKit.button({
-		Size = UDim2.fromOffset(240, 106),
+		Size = UDim2.fromOffset(250, 70),
 		BackgroundColor3 = UiKit.Card,
 		Text = "",
 		LayoutOrder = order,
 		Parent = slotColumn,
 	})
-	local stroke = UiKit.stroke(button, Color3.fromRGB(80, 70, 90), 2)
-	local view = picture(button, UDim2.fromOffset(110, 90), UDim2.fromOffset(6, 8))
+	local stroke = UiKit.stroke(button, SLOT_STROKE, 2)
+	local view, icon = nil, nil
+	if number then
+		icon = UiKit.text({
+			Size = UDim2.fromOffset(80, 60),
+			Position = UDim2.fromOffset(6, 5),
+			TextSize = 36,
+			Text = "",
+			Parent = button,
+		})
+	else
+		view = picture(button, UDim2.fromOffset(80, 60), UDim2.fromOffset(6, 5))
+	end
+	local title = if number then "PERK " .. number elseif slot == "Throwable" then "ABILITY (G)" else string.upper(WeaponConfig.SlotNames[slot] or slot)
 	UiKit.text({
-		Size = UDim2.fromOffset(118, 24),
-		Position = UDim2.fromOffset(118, 14),
-		TextSize = 20,
+		Size = UDim2.fromOffset(152, 22),
+		Position = UDim2.fromOffset(92, 8),
+		TextSize = 18,
 		TextColor3 = UiKit.Accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = string.upper(WeaponConfig.SlotNames[slot] or slot) .. (if slot == "Throwable" then " (G)" else ""),
+		Text = title,
 		Parent = button,
 	})
 	local nameLabel = UiKit.text({
-		Size = UDim2.fromOffset(118, 44),
-		Position = UDim2.fromOffset(118, 42),
-		TextSize = 16,
+		Size = UDim2.fromOffset(152, 36),
+		Position = UDim2.fromOffset(92, 30),
+		TextSize = 15,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -159,17 +213,19 @@ for order, slot in WeaponConfig.Slots do
 		currentSlot = slot
 		refresh()
 	end)
-	slotButtons[slot] = { Button = button, View = view, Name = nameLabel, Stroke = stroke, Shown = nil }
+	slotButtons[slot] = { Button = button, View = view, Icon = icon, Name = nameLabel, Stroke = stroke, Shown = nil }
 end
 
+---------------------------------------------------------------- Equipping
+
 local busy = false
-local function equip(name: string)
+local function ask(action: string, name: string, slotNumber: number?)
 	if busy then
 		return
 	end
 	busy = true
 	local ok, result, message = pcall(function()
-		return storeAction:InvokeServer("Equip", name)
+		return storeAction:InvokeServer(action, name, slotNumber)
 	end)
 	busy = false
 	if ok then
@@ -182,22 +238,36 @@ local function equip(name: string)
 	refresh()
 end
 
--- One thing you can pick: its picture, name and what it does
-local function makeOption(name: string, order: number)
+---------------------------------------------------------------- Option cards (right)
+
+local function clearOptions()
+	for _, child in optionList:GetChildren() do
+		if child:IsA("GuiButton") then
+			child:Destroy()
+		end
+	end
+end
+
+-- One weapon or ability you can pick: its picture, name and what it does.
+-- Weapons you don't own yet show their price (buy them in the Store).
+local function makeWeaponOption(name: string, order: number)
 	local weapon = WeaponConfig.Weapons[name]
 	local isAbility = weapon.Slot == "Throwable"
+	local owned = isAbility or ownedRarity(name) > 0
 	local rarity = if isAbility then 1 else math.max(ownedRarity(name), 1)
 	local stats = WeaponConfig.getStats(name, rarity)
 	local isEquipped = equipped(weapon.Slot) == name
 
 	local card = UiKit.button({
-		BackgroundColor3 = UiKit.Card,
+		BackgroundColor3 = if owned then UiKit.Card else Color3.fromRGB(45, 40, 50),
 		Text = "",
 		LayoutOrder = order,
 		Parent = optionList,
 	})
-	UiKit.stroke(card, if isEquipped then UiKit.Good else (if isAbility then Color3.fromRGB(80, 70, 90) else stats.RarityColor), if isEquipped then 4 else 2)
+	local strokeColor = if isEquipped then UiKit.Good elseif not owned then LOCKED elseif isAbility then SLOT_STROKE else stats.RarityColor
+	UiKit.stroke(card, strokeColor, if isEquipped then 4 else 2)
 	local view = picture(card, UDim2.new(1, -12, 0, 92), UDim2.fromOffset(6, 4))
+	view.ImageTransparency = if owned then 0 else 0.45
 	WeaponPicture.show(view, name, rarity)
 	UiKit.text({
 		Size = UDim2.new(1, -10, 0, 22),
@@ -205,12 +275,13 @@ local function makeOption(name: string, order: number)
 		TextSize = 17,
 		TextScaled = true,
 		Text = name,
-		TextColor3 = if isAbility then Color3.new(1, 1, 1) else stats.RarityColor,
+		TextColor3 = if not owned then Color3.fromRGB(190, 180, 195) elseif isAbility then Color3.new(1, 1, 1) else stats.RarityColor,
 		Parent = card,
 	})
 	local detail = if isAbility
 		then string.format("%s  ·  recharges in %ds", weapon.Class, weapon.AbilityCooldown or 12)
-		else string.format("%s  ·  %s", stats.RarityName, weapon.Class)
+		elseif owned then string.format("%s  ·  %s", stats.RarityName, weapon.Class)
+		else weapon.Class
 	UiKit.text({
 		Size = UDim2.new(1, -10, 0, 16),
 		Position = UDim2.fromOffset(5, 118),
@@ -219,62 +290,195 @@ local function makeOption(name: string, order: number)
 		Text = detail,
 		Parent = card,
 	})
+	local status = if isEquipped then "EQUIPPED"
+		elseif owned then "Click to equip"
+		else string.format("🔒 %d %s in the Store (B)", weapon.Price or 0, string.lower(GameConfig.CurrencyName))
 	UiKit.text({
 		Size = UDim2.new(1, -10, 0, 18),
 		Position = UDim2.fromOffset(5, 136),
 		TextSize = 14,
-		TextColor3 = if isEquipped then UiKit.Good else UiKit.Accent,
-		Text = if isEquipped then "EQUIPPED" else "Click to equip",
+		TextScaled = true,
+		TextColor3 = if isEquipped then UiKit.Good elseif owned then UiKit.Accent else Color3.fromRGB(190, 180, 195),
+		Text = status,
 		Parent = card,
 	})
 	card.MouseButton1Click:Connect(function()
-		if not isEquipped then
-			equip(name)
+		if not owned then
+			messageLabel.Text = name .. " costs " .. (weapon.Price or 0) .. " " .. string.lower(GameConfig.CurrencyName) .. ". Buy it in the Store (B)."
+			messageLabel.TextColor3 = UiKit.Accent
+		elseif not isEquipped then
+			ask("Equip", name)
 		end
 	end)
 end
+
+-- One perk you can pick: its icon, name and what it does
+local function makePerkOption(name: string, order: number, slotNumber: number)
+	local perk = Perks.List[name]
+	local inThisSlot = equipped("Perk" .. slotNumber) == name
+	local otherSlot: number? = nil
+	for i = 1, Perks.SlotCount do
+		if i ~= slotNumber and equipped("Perk" .. i) == name then
+			otherSlot = i
+		end
+	end
+
+	local card = UiKit.button({
+		BackgroundColor3 = UiKit.Card,
+		Text = "",
+		LayoutOrder = order,
+		Parent = optionList,
+	})
+	UiKit.stroke(card, if inThisSlot then UiKit.Good elseif otherSlot then UiKit.Accent else SLOT_STROKE, if inThisSlot then 4 else 2)
+	UiKit.text({
+		Size = UDim2.new(1, 0, 0, 52),
+		Position = UDim2.fromOffset(0, 6),
+		TextSize = 40,
+		Text = perk.Icon,
+		Parent = card,
+	})
+	UiKit.text({
+		Size = UDim2.new(1, -10, 0, 22),
+		Position = UDim2.fromOffset(5, 60),
+		TextSize = 18,
+		TextColor3 = UiKit.Accent,
+		Text = name,
+		Parent = card,
+	})
+	UiKit.text({
+		Size = UDim2.new(1, -14, 0, 52),
+		Position = UDim2.fromOffset(7, 84),
+		TextSize = 14,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Text = perk.Description,
+		Parent = card,
+	})
+	UiKit.text({
+		Size = UDim2.new(1, -10, 0, 18),
+		Position = UDim2.fromOffset(5, 138),
+		TextSize = 14,
+		TextColor3 = if inThisSlot then UiKit.Good else UiKit.Accent,
+		Text = if inThisSlot then "EQUIPPED" elseif otherSlot then ("In Perk " .. otherSlot .. ": click to swap") else "Click to equip",
+		Parent = card,
+	})
+	card.MouseButton1Click:Connect(function()
+		if not inThisSlot then
+			ask("Perk", name, slotNumber)
+		end
+	end)
+end
+
+---------------------------------------------------------------- Page tabs
+
+local tabButtons: { TextButton } = {}
+local function rebuildTabs()
+	for _, tab in tabButtons do
+		tab:Destroy()
+	end
+	table.clear(tabButtons)
+	local pages = WeaponConfig.Pages[currentSlot]
+	if perkNumber(currentSlot) then
+		local info = UiKit.text({
+			Size = UDim2.new(1, 0, 1, 0),
+			TextSize = 17,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "Perks work all the time. Pick 2 (they're free).",
+			Parent = tabRow,
+		})
+		table.insert(tabButtons, info :: any)
+		return
+	end
+	if not pages or #pages < 2 then
+		return
+	end
+	local page = currentPage[currentSlot] or 1
+	for i, info in pages do
+		local selected = i == page
+		local tab = UiKit.button({
+			Size = UDim2.fromOffset(math.max(96, #info.Name * 11 + 24), 34),
+			BackgroundColor3 = if selected then UiKit.Accent else UiKit.Card,
+			TextColor3 = if selected then Color3.fromRGB(40, 30, 20) else Color3.new(1, 1, 1),
+			Text = info.Name,
+			TextSize = 17,
+			LayoutOrder = i,
+			Parent = tabRow,
+		})
+		tab.MouseButton1Click:Connect(function()
+			currentPage[currentSlot] = i
+			refresh()
+		end)
+		table.insert(tabButtons, tab)
+	end
+end
+
+---------------------------------------------------------------- Refresh
 
 refresh = function()
 	-- The slot buttons show what's equipped
 	for slot, entry in slotButtons do
 		local name = equipped(slot)
-		local rarity = if name and slot ~= "Throwable" then math.max(ownedRarity(name), 1) else 1
-		local shown = if name then name .. "#" .. rarity else nil
-		if shown ~= entry.Shown and panel.Visible then
-			entry.Shown = shown
-			WeaponPicture.show(entry.View, name, rarity)
+		local number = perkNumber(slot)
+		if number then
+			local perk = name and Perks.List[name]
+			if entry.Icon then
+				entry.Icon.Text = if perk then perk.Icon else ""
+			end
+		else
+			local rarity = if name and slot ~= "Throwable" then math.max(ownedRarity(name), 1) else 1
+			local shown = if name then name .. "#" .. rarity else nil
+			if entry.View and shown ~= entry.Shown and panel.Visible then
+				entry.Shown = shown
+				WeaponPicture.show(entry.View, name, rarity)
+			end
 		end
 		entry.Name.Text = name or "Nothing"
 		local selected = slot == currentSlot
 		entry.Button.BackgroundColor3 = if selected then Color3.fromRGB(85, 74, 96) else UiKit.Card
-		entry.Stroke.Color = if selected then UiKit.Accent else Color3.fromRGB(80, 70, 90)
+		entry.Stroke.Color = if selected then UiKit.Accent else SLOT_STROKE
 		entry.Stroke.Thickness = if selected then 3 else 2
 	end
 	if not panel.Visible then
 		return
 	end
-	-- The options for the chosen slot: weapons you own, or every ability
-	for _, child in optionList:GetChildren() do
-		if child:IsA("GuiButton") then
-			child:Destroy()
+	rebuildTabs()
+	clearOptions()
+	local number = perkNumber(currentSlot)
+	if number then
+		for i, name in Perks.sortedNames() do
+			makePerkOption(name, i, number)
 		end
+		return
 	end
-	for i, name in WeaponConfig.sortedNames() do
-		local weapon = WeaponConfig.Weapons[name]
-		if weapon.Slot == currentSlot and (weapon.Slot == "Throwable" or ownedRarity(name) > 0) then
-			makeOption(name, i)
-		end
+	-- Open the page of whatever is equipped the first time
+	if not currentPage[currentSlot] then
+		local name = equipped(currentSlot)
+		currentPage[currentSlot] = if name then WeaponConfig.pageOf(name) else 1
+	end
+	for i, name in WeaponConfig.namesOnPage(currentSlot, currentPage[currentSlot]) do
+		makeWeaponOption(name, i)
 	end
 end
+
+---------------------------------------------------------------- Opening and closing
 
 -- Only in the lobby
 local function inLobby(): boolean
 	return ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
 end
 
+local function fitToScreen()
+	local camera = workspace.CurrentCamera
+	if camera then
+		local size = camera.ViewportSize
+		panelScale.Scale = math.min(1, (size.X - 20) / 900, (size.Y - 20) / 560)
+	end
+end
+
 local function setOpen(open: boolean)
 	panel.Visible = open and inLobby()
 	if panel.Visible then
+		fitToScreen()
 		for _, entry in slotButtons do
 			entry.Shown = nil -- draw the pictures fresh
 		end

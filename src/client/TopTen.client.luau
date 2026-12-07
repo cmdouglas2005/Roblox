@@ -3,10 +3,13 @@
 -- Roblox headshot; bots show a picture of their own head (hair, hats and
 -- all). If you're not in the top 10, you get your own spot at the end.
 -- In Team Deathmatch each face has its team's color around it.
+-- On phones (and other small screens) it's smaller and shows just the top 3
+-- (plus you): tap the arrow at its end to see all 10.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,6 +18,7 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local player = Players.LocalPlayer
 
 local SHOWN = 10
+local SHOWN_SMALL = 3 -- on phones, until you tap to see all 10
 local SLOT = Vector2.new(64, 82)
 local FACE = 56
 local GAP = 6
@@ -54,13 +58,23 @@ layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, GAP)
 layout.Parent = bar
 
+-- Phones: a small bar with the top 3 (tap the arrow for all 10)
+local expanded = false
+local function smallScreen(): boolean
+	local camera = workspace.CurrentCamera
+	local narrow = camera ~= nil and camera.ViewportSize.X < 900
+	return narrow or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+end
+
 -- Shrink it on narrow screens (phones) so it never runs off the sides
 local barScale = Instance.new("UIScale")
 barScale.Parent = bar
 local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	if camera then
-		barScale.Scale = math.clamp((camera.ViewportSize.X - 30) / bar.Size.X.Offset, 0.45, 1)
+		local fit = (camera.ViewportSize.X - 30) / bar.Size.X.Offset
+		local small = smallScreen()
+		barScale.Scale = math.clamp(fit, 0.4, if small and not expanded then 0.62 else 1)
 	end
 end
 
@@ -266,6 +280,23 @@ gapBeforeYou.LayoutOrder = SHOWN + 1
 gapBeforeYou.Visible = false
 gapBeforeYou.Parent = bar
 
+-- The arrow (small screens only): see all 10, or just the top 3 again
+local expandButton = UiKit.button({
+	Size = UDim2.fromOffset(34, SLOT.Y),
+	BackgroundColor3 = CARD,
+	BackgroundTransparency = 0.15,
+	Text = "▼",
+	TextSize = 22,
+	LayoutOrder = SHOWN + 10,
+	Visible = false,
+	Parent = bar,
+})
+local refresh -- defined below
+expandButton.MouseButton1Click:Connect(function()
+	expanded = not expanded
+	refresh()
+end)
+
 type Entry = { Name: string, Kills: number, Deaths: number, Bot: boolean?, Team: string? }
 
 local waitingForBots = false
@@ -316,7 +347,7 @@ local function fill(slot: Slot, entry: Entry, place: number)
 	slot.Rank.TextColor3 = if medal or isMe then Color3.fromRGB(40, 30, 20) else Color3.new(1, 1, 1)
 end
 
-local function refresh()
+refresh = function()
 	waitingForBots = false
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local raw = ReplicatedStorage:GetAttribute("Scoreboard")
@@ -336,21 +367,25 @@ local function refresh()
 			myPlace = place
 		end
 	end
+	local small = smallScreen()
+	local shown = if small and not expanded then SHOWN_SMALL else SHOWN
 	for i = 1, SHOWN do
 		local entry = list[i]
-		if entry then
+		if entry and i <= shown then
 			fill(slots[i], entry, i)
 		else
 			slots[i].Frame.Visible = false
 		end
 	end
 	local mySlot = slots[SHOWN + 1]
-	if myPlace and myPlace > SHOWN then
+	if myPlace and myPlace > shown then
 		fill(mySlot, list[myPlace], myPlace)
 	else
 		mySlot.Frame.Visible = false
 	end
 	gapBeforeYou.Visible = mySlot.Frame.Visible
+	expandButton.Visible = small and #list > SHOWN_SMALL
+	expandButton.Text = if expanded then "▲" else "▼"
 	fitToScreen()
 end
 
@@ -367,7 +402,9 @@ ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
 end)
 local camera = workspace.CurrentCamera
 if camera then
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		refresh() -- a narrow screen shows fewer faces
+	end)
 end
 refresh()
 

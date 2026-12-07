@@ -1,14 +1,17 @@
 -- Store: buy food weapons, upgrade their rarity, and equip them.
 -- Open it with the Store button or the B key, while you're in the lobby
 -- (between matches, or after going back to the lobby when you're eaten).
--- Changes apply on your next life. Abilities are free: pick one in the
--- Loadout menu (L).
+-- Weapons are sorted into tabs (Primary, Secondary, Melee) and pages
+-- (Assault Rifles, SMGs, ...). Each page has a free starter.
+-- Changes apply on your next life. Abilities and perks are free: pick them
+-- in the Loadout menu (L).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
+local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
@@ -36,7 +39,7 @@ local openButton = UiKit.button({
 })
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(820, 520),
+	Size = UDim2.fromOffset(840, 560),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Visible = false,
@@ -44,6 +47,9 @@ local panel = UiKit.frame({
 })
 UiKit.corner(panel, 14)
 UiKit.stroke(panel, UiKit.Accent, 3)
+-- Small screens (phones): shrink the whole menu to fit
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
 
 UiKit.freeMouse(panel) -- frees the mouse from first person while it's open
 
@@ -80,7 +86,7 @@ local messageLabel = UiKit.text({
 	Position = UDim2.new(0, 16, 1, -8),
 	TextSize = 18,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Buy a weapon, then Equip it. Upgrades make it hit harder and hold more ammo. Abilities are in your Loadout (L).",
+	Text = "Buy a weapon, then Equip it. Upgrades make it hit harder and hold more ammo. Abilities and perks are in your Loadout (L).",
 	Parent = panel,
 })
 
@@ -96,9 +102,22 @@ tabLayout.FillDirection = Enum.FillDirection.Horizontal
 tabLayout.Padding = UDim.new(0, 8)
 tabLayout.Parent = tabs
 
+-- Pages inside each tab (Assault Rifles, SMGs, ...)
+local pageTabs = UiKit.frame({
+	Size = UDim2.new(1, -32, 0, 30),
+	Position = UDim2.fromOffset(16, 104),
+	BackgroundTransparency = 1,
+	Parent = panel,
+})
+local pageLayout = Instance.new("UIListLayout")
+pageLayout.FillDirection = Enum.FillDirection.Horizontal
+pageLayout.Padding = UDim.new(0, 6)
+pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+pageLayout.Parent = pageTabs
+
 local list = Instance.new("ScrollingFrame")
-list.Size = UDim2.new(1, -32, 1, -150)
-list.Position = UDim2.fromOffset(16, 106)
+list.Size = UDim2.new(1, -32, 1, -186)
+list.Position = UDim2.fromOffset(16, 142)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 8
@@ -111,7 +130,9 @@ listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Parent = list
 
 local currentSlot = "Primary"
+local currentPage: { [string]: number } = {} -- page shown in each tab
 local tabButtons: { [string]: TextButton } = {}
+local pageButtons: { TextButton } = {}
 
 local function coins(): number
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -184,24 +205,20 @@ local function makeCard(name: string, order: number)
 	UiKit.corner(card, 10)
 	UiKit.stroke(card, if equipped then UiKit.Good else (if owned > 0 then stats.RarityColor else Color3.fromRGB(80, 70, 90)), if equipped then 3 else 2)
 
-	-- A swatch in the food's colors
-	local swatch = UiKit.frame({
-		Size = UDim2.fromOffset(60, 60),
-		Position = UDim2.fromOffset(14, 16),
-		BackgroundColor3 = weapon.Look and weapon.Look.Color or Color3.new(1, 1, 1),
-		Parent = card,
-	})
-	UiKit.corner(swatch, 30)
-	if weapon.Look and weapon.Look.Accent then
-		UiKit.stroke(swatch, weapon.Look.Accent, 5)
-	end
+	-- A 3D picture of the food
+	local view = Instance.new("ViewportFrame")
+	view.Size = UDim2.fromOffset(76, 76)
+	view.Position = UDim2.fromOffset(6, 8)
+	WeaponPicture.setup(view)
+	view.Parent = card
+	WeaponPicture.show(view, name, math.max(owned, 1), 1.1)
 
 	UiKit.text({
 		Size = UDim2.fromOffset(330, 28),
 		Position = UDim2.fromOffset(88, 6),
 		TextSize = 22,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = name .. (if owned > 0 then "  ·  " .. stats.RarityName else ""),
+		Text = name .. (if owned > 0 then "  ·  " .. stats.RarityName else "") .. (if (weapon.Price or 0) == 0 then "  ·  FREE STARTER" else ""),
 		TextColor3 = if owned > 0 then stats.RarityColor else Color3.new(1, 1, 1),
 		Parent = card,
 	})
@@ -273,6 +290,35 @@ local function makeCard(name: string, order: number)
 	end
 end
 
+-- The page buttons for the tab that's open
+local function rebuildPages()
+	for _, button in pageButtons do
+		button:Destroy()
+	end
+	table.clear(pageButtons)
+	local pages = WeaponConfig.Pages[currentSlot]
+	if not pages or #pages < 2 then
+		return
+	end
+	for i, info in pages do
+		local selected = i == (currentPage[currentSlot] or 1)
+		local button = UiKit.button({
+			Size = UDim2.fromOffset(math.max(96, #info.Name * 10 + 24), 30),
+			BackgroundColor3 = if selected then UiKit.Accent:Lerp(Color3.new(1, 1, 1), 0.2) else Color3.fromRGB(70, 62, 78),
+			TextColor3 = if selected then Color3.fromRGB(40, 30, 20) else Color3.new(1, 1, 1),
+			Text = info.Name,
+			TextSize = 16,
+			LayoutOrder = i,
+			Parent = pageTabs,
+		})
+		button.MouseButton1Click:Connect(function()
+			currentPage[currentSlot] = i
+			refresh()
+		end)
+		table.insert(pageButtons, button)
+	end
+end
+
 refresh = function()
 	coinsLabel.Text = coins() .. " " .. CURRENCY
 	for slot, button in tabButtons do
@@ -282,15 +328,14 @@ refresh = function()
 	if not panel.Visible then
 		return
 	end
+	rebuildPages()
 	for _, child in list:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
-	for i, name in WeaponConfig.sortedNames() do
-		if WeaponConfig.Weapons[name].Slot == currentSlot then
-			makeCard(name, i)
-		end
+	for i, name in WeaponConfig.namesOnPage(currentSlot, currentPage[currentSlot] or 1) do
+		makeCard(name, i)
 	end
 end
 
@@ -344,6 +389,13 @@ local function setOpen(open: boolean)
 		open = false
 	end
 	panel.Visible = open
+	if open then
+		local camera = workspace.CurrentCamera
+		if camera then
+			local size = camera.ViewportSize
+			panelScale.Scale = math.min(1, (size.X - 20) / 840, (size.Y - 20) / 560)
+		end
+	end
 	refresh()
 end
 

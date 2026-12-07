@@ -275,7 +275,9 @@ local function requestReload(tool: Tool)
 		return
 	end
 	local ammo = ammoOf(tool)
-	if ammo ~= nil and stats.MagSize and ammo >= stats.MagSize then
+	-- The tool's MagSize includes perks (Doggy Bag)
+	local magSize = (tool:GetAttribute("MagSize") :: number?) or stats.MagSize
+	if ammo ~= nil and magSize and ammo >= magSize then
 		return
 	end
 	reloadRemote:FireServer()

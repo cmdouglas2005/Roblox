@@ -16,12 +16,22 @@ local Stances = {}
 
 Stances.Valid = { Stand = true, Crouch = true, Prone = true, Slide = true }
 
--- How far the hips drop (in studs) compared to standing
-Stances.Drop = { Crouch = 1.1, Slide = 1.35 }
--- Hip height while lying down (almost on the floor)
-Stances.ProneHipHeight = 0.35
--- Where the camera sits while lying down (down, and forward to your head)
-Stances.ProneCameraOffset = Vector3.new(0, -1.9, -1.6)
+-- How far the hips drop (in studs) compared to standing when crouching
+-- (down on one knee, or walking low)
+Stances.Drop = { Crouch = 0.75 }
+-- Hip height while sliding, as a part of the standing hip height (0.45 =
+-- 45%): sitting low, leaning back, front leg out along the floor
+Stances.SlideHipFraction = 0.45
+-- Hip height while lying down (the belly rests on the floor)
+Stances.ProneHipHeight = 0.5
+-- Where the camera (your eyes) sits for each stance, on top of the body
+-- dropping: a bit lower than the hips drop for crouching and sliding (you
+-- lean forward, or back), and down and forward to your head when lying down
+Stances.CameraOffset = {
+	Crouch = Vector3.new(0, -0.3, 0),
+	Slide = Vector3.new(0, -0.55, 0),
+	Prone = Vector3.new(0, -1.9, -1.6),
+}
 -- R6 characters can't bend, so their camera just ducks this far
 Stances.R6CameraOffset = {
 	Crouch = Vector3.new(0, -1.2, 0),
@@ -33,6 +43,8 @@ Stances.R6CameraOffset = {
 function Stances.hipHeightFor(stance: string, standingHipHeight: number): number
 	if stance == "Prone" then
 		return math.min(Stances.ProneHipHeight, standingHipHeight)
+	elseif stance == "Slide" then
+		return math.max(0.4, standingHipHeight * Stances.SlideHipFraction)
 	end
 	local drop = Stances.Drop[stance]
 	if drop then
@@ -46,6 +58,7 @@ type Rig = {
 	Thigh: number,
 	Shin: number,
 	ProneDown: number,
+	StandingHip: number,
 }
 
 -- Which body part each joint lives in (R15)
@@ -99,11 +112,16 @@ local function getRig(character: Model): Rig?
 
 	-- Lying down: lower the root joint until the body rests on the floor
 	local jointHeight = Stances.ProneHipHeight + root.Size.Y / 2 + motors.Root.C0.Position.Y
+	local thigh = attachmentGap(character:FindFirstChild("RightUpperLeg"), "RightHipRigAttachment", "RightKneeRigAttachment", 0.85)
+	local shin = attachmentGap(character:FindFirstChild("RightLowerLeg"), "RightKneeRigAttachment", "RightAnkleRigAttachment", 0.85)
 	local rig: Rig = {
 		Motors = motors,
-		Thigh = attachmentGap(character:FindFirstChild("RightUpperLeg"), "RightHipRigAttachment", "RightKneeRigAttachment", 1.2),
-		Shin = attachmentGap(character:FindFirstChild("RightLowerLeg"), "RightKneeRigAttachment", "RightAnkleRigAttachment", 1.2),
+		Thigh = thigh,
+		Shin = shin,
 		ProneDown = math.max(0, jointHeight - (upperTorso.Size.Z / 2 + 0.05)),
+		-- Standing hip height, worked out from the legs (the ankle sits
+		-- about 0.3 above the floor)
+		StandingHip = thigh + shin + 0.3,
 	}
 	rigs[character] = rig
 	return rig
@@ -113,23 +131,70 @@ local function pitch(angle: number): CFrame
 	return CFrame.Angles(angle, 0, 0)
 end
 
+-- A joint bent forward/back (pitch) and out to the side (roll)
+local function bend(pitchAngle: number, roll: number?): CFrame
+	return CFrame.Angles(pitchAngle, 0, roll or 0)
+end
+
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+
+-- Crouching, as { pitch, roll } for each joint. Standing still: down on the
+-- left knee with the right foot forward. Walking: low steps with both knees
+-- bent. blend goes from 0 (still) to 1 (walking).
+local function crouchAngles(rig: Rig, cycle: number, blend: number): { [string]: { number } }
+	local drop = Stances.Drop.Crouch
+	local thigh, shin = rig.Thigh, rig.Shin
+	local lean = -0.1 -- hips tip forward a little
+	local ankleHeight = math.max(0.1, rig.StandingHip - thigh - shin)
+
+	-- Still: front shin straight up and down, back knee on the floor
+	local frontThigh = math.acos(math.clamp((thigh - drop) / thigh, -1, 1))
+	local kneeHeight = ankleHeight + 0.15
+	local backThigh = math.acos(math.clamp((rig.StandingHip - drop - kneeHeight) / thigh, -1, 1))
+	local kneel = {
+		RightHip = { frontThigh - lean, 0.12 },
+		RightKnee = { -frontThigh, 0 },
+		RightAnkle = { 0, 0 },
+		LeftHip = { -backThigh - lean, -0.12 },
+		LeftKnee = { -1.5 + backThigh, 0 },
+		LeftAnkle = { -1.2, 0 },
+	}
+
+	-- Walking: both knees bent the same, legs swinging
+	local squat = math.acos(math.clamp(1 - drop / (thigh + shin), 0.25, 1))
+	local swing = math.sin(cycle) * 0.45
+	local walk = {
+		RightHip = { squat + swing - lean, 0 },
+		RightKnee = { -2 * squat - 0.4 * math.max(0, swing), 0 },
+		RightAnkle = { squat - 0.5 * swing, 0 },
+		LeftHip = { squat - swing - lean, 0 },
+		LeftKnee = { -2 * squat - 0.4 * math.max(0, -swing), 0 },
+		LeftAnkle = { squat + 0.5 * swing, 0 },
+	}
+
+	local angles = { Root = { lean, 0 }, Waist = { -0.2, 0 }, Neck = { 0.2, 0 } }
+	for joint, still in kneel do
+		local moving = walk[joint]
+		angles[joint] = { lerp(still[1], moving[1], blend), lerp(still[2], moving[2], blend) }
+	end
+	return angles
+end
+
 -- Joint angles for each stance. Positive pitch on a hip swings the leg
--- forward; negative pitch on a knee bends it backward.
+-- forward; negative pitch on a knee bends it backward. Positive pitch on the
+-- Root joint leans the whole body back.
 -- cycle: walking animation clock, move: 0 (still) to 1 (moving fast)
 local function targetsFor(rig: Rig, stance: string, cycle: number, move: number): { [string]: CFrame }?
 	if stance == "Crouch" then
-		local legs = rig.Thigh + rig.Shin
-		local bend = math.acos(math.clamp(1 - Stances.Drop.Crouch / legs, 0.25, 1))
-		local swing = math.sin(cycle) * 0.45 * move
-		return {
-			Waist = pitch(-0.2),
-			RightHip = pitch(bend + swing),
-			RightKnee = pitch(-2 * bend - 0.4 * math.max(0, swing)),
-			RightAnkle = pitch(bend - 0.5 * swing),
-			LeftHip = pitch(bend - swing),
-			LeftKnee = pitch(-2 * bend - 0.4 * math.max(0, -swing)),
-			LeftAnkle = pitch(bend + 0.5 * swing),
-		}
+		local blend = math.clamp(move * 1.6, 0, 1)
+		blend = blend * blend * (3 - 2 * blend)
+		local targets = {}
+		for joint, angle in crouchAngles(rig, cycle, blend) do
+			targets[joint] = bend(angle[1], angle[2])
+		end
+		return targets
 	elseif stance == "Prone" then
 		local crawl = math.sin(cycle) * 0.35 * move
 		return {
@@ -138,8 +203,8 @@ local function targetsFor(rig: Rig, stance: string, cycle: number, move: number)
 			Waist = CFrame.identity,
 			Neck = pitch(1.15), -- look forward, not at the floor
 			-- Arms stretched forward along the floor, holding the weapon
-			RightShoulder = pitch(math.pi - 0.15 + crawl),
-			LeftShoulder = pitch(math.pi - 0.15 - crawl),
+			RightShoulder = pitch(math.pi - 0.05 + crawl),
+			LeftShoulder = pitch(math.pi - 0.05 - crawl),
 			RightHip = CFrame.Angles(0, 0, 0.15 + crawl),
 			LeftHip = CFrame.Angles(0, 0, -0.15 + crawl),
 			RightKnee = pitch(-1.2 * math.max(0, crawl)),
@@ -148,16 +213,21 @@ local function targetsFor(rig: Rig, stance: string, cycle: number, move: number)
 			LeftAnkle = CFrame.identity,
 		}
 	elseif stance == "Slide" then
+		-- Feet first: sitting low and leaning back, the front leg out along
+		-- the floor, the back leg tucked under it, the left hand trailing on
+		-- the floor and the right arm holding the weapon out in front
 		return {
-			Root = pitch(0.45), -- lean back
-			Waist = pitch(-0.25), -- keep the chest up
-			Neck = pitch(-0.2),
-			RightHip = pitch(0.9), -- front leg out straight
-			RightKnee = pitch(-0.15),
-			RightAnkle = pitch(-0.2),
-			LeftHip = pitch(0.35), -- back leg tucked under
-			LeftKnee = pitch(-1.6),
-			LeftAnkle = pitch(0.6),
+			Root = pitch(0.8), -- lean back
+			Waist = pitch(-0.1),
+			Neck = pitch(-0.5), -- keep looking ahead
+			RightHip = pitch(0.75), -- front leg out straight
+			RightKnee = pitch(-0.1),
+			RightAnkle = pitch(-0.6), -- toes up, heel on the floor
+			LeftHip = bend(0.45, -0.25), -- back leg bent under
+			LeftKnee = pitch(-2.6),
+			LeftAnkle = pitch(-0.9),
+			RightShoulder = pitch(0.8), -- weapon pointing forward
+			LeftShoulder = bend(-1.0, -0.35), -- hand back on the floor
 		}
 	end
 	return nil

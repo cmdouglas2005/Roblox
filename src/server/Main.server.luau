@@ -17,7 +17,7 @@ remotes.Name = "Remotes"
 for _, name in {
 	"FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote",
 	"Effect", "Damaged", "SetStance", "UseSugar", "ThrowGrenade", "QuickMelee",
-	"GoToLobby", "Deploy",
+	"GoToLobby", "Deploy", "Assist", "ChangeSetting", "SetReady",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -29,12 +29,19 @@ storeAction.Name = "StoreAction"
 storeAction.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
-storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: any)
+storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: any, slotNumber: any)
 	if typeof(action) ~= "string" or typeof(weaponName) ~= "string" then
 		return false, "Bad request."
 	end
-	return DataService.storeAction(player, action, weaponName)
+	return DataService.storeAction(player, action, weaponName, if typeof(slotNumber) == "number" then slotNumber else nil)
 end
+
+-- Settings (like the crosshair) save with the player's data
+remotes.ChangeSetting.OnServerEvent:Connect(function(player: Player, key: any, value: any)
+	if typeof(key) == "string" and typeof(value) == "string" then
+		DataService.changeSetting(player, key, value)
+	end
+end)
 
 -- Crouch, lying down and sliding: remember each player's stance so
 -- everyone can see it

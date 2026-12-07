@@ -1,9 +1,13 @@
 -- Movement: fast arena movement for your own character.
---   C or Ctrl (hold)          crouch. Press it while running to slide first.
---   Z                         lie down. Press Z again (or Space) to get up.
---   Shift                     dash in the direction you're moving (works in the air)
---   Space while in the air    double jump
--- On phones there are Crouch, Lie Down and Dash buttons (crouch is a toggle).
+--   C or Ctrl (tap)           crouch, tap again to stand. Tap it while
+--                             running to slide (a burst of speed that slows down).
+--   C or Ctrl (hold)          lie down. Tap again (or Space) to get up.
+--   Shift                     dash where you're moving, works in the air
+--                             (only with the Hot Sauce perk)
+--   Space while in the air    double jump (only with the Jumping Beans perk)
+-- On phones the Crouch button works the same (hold it to lie down), and the
+-- Dash button shows up with the Hot Sauce perk.
+-- The camera glides down and up when you crouch, slide or lie down.
 -- Tune the numbers in GameConfig.Movement.
 
 local ContextActionService = game:GetService("ContextActionService")
@@ -37,9 +41,14 @@ local boostStart = 0
 local boostLength = 0
 local boostFrom = 0
 local boostTo = 0
+local boostEase = 1 -- 1 = slows down evenly, bigger = fast at first, then glides
 
 local stance = "Stand" -- "Stand", "Crouch", "Prone" or "Slide"
-local crouchHeld = false -- C/Ctrl held down (or toggled on, on phones)
+local crouchHeld = false -- C/Ctrl (or the phone Crouch button) is held down
+local crouchPressedAt = 0
+local holdToProne = false -- keep holding to lie down
+local tapStandsUp = false -- a quick tap (already crouched) stands you up
+local cameraEye = Vector3.zero -- where the camera is, compared to standing (it glides)
 
 local lastSlide = -math.huge
 local lastDash = -math.huge
@@ -49,19 +58,35 @@ local fallSpeed = 0
 
 ---------------------------------------------------------------- Stances
 
--- Lower or raise the body and camera for the current stance
+-- Lower or raise the body for the current stance (the camera follows
+-- smoothly, see updateCamera)
 local function applyStance()
+	local h = humanoid
+	if h and isR15 then
+		h.HipHeight = Stances.hipHeightFor(stance, standingHipHeight)
+	end
+end
+
+-- Every frame, just before the camera moves: glide the camera to the
+-- stance's eye height instead of jumping there
+local function updateCamera(dt: number)
 	local h = humanoid
 	if not h then
 		return
 	end
+	local bodyDrop = 0
+	local target: Vector3
 	if isR15 then
-		h.HipHeight = Stances.hipHeightFor(stance, standingHipHeight)
-		h.CameraOffset = if stance == "Prone" then Stances.ProneCameraOffset else Vector3.zero
+		bodyDrop = math.max(0, standingHipHeight - h.HipHeight)
+		target = Vector3.new(0, -bodyDrop, 0) + (Stances.CameraOffset[stance] or Vector3.zero)
 	else
-		h.CameraOffset = Stances.R6CameraOffset[stance] or Vector3.zero
+		target = Stances.R6CameraOffset[stance] or Vector3.zero
 	end
+	local speed = if target.Y < cameraEye.Y then 16 else 11 -- down fast, up a bit slower
+	cameraEye = cameraEye:Lerp(target, 1 - math.exp(-math.min(dt, 0.1) * speed))
+	h.CameraOffset = cameraEye + Vector3.new(0, bodyDrop, 0)
 end
+RunService:BindToRenderStep("FoodFightStanceCamera", Enum.RenderPriority.Camera.Value - 1, updateCamera)
 
 local function setStance(new: string)
 	if new == stance then
@@ -131,7 +156,7 @@ local function stopBoost()
 end
 
 -- Push the character sideways for a moment. Up and down still use gravity.
-local function startBoost(direction: Vector3, fromSpeed: number, toSpeed: number, length: number)
+local function startBoost(direction: Vector3, fromSpeed: number, toSpeed: number, length: number, ease: number?)
 	stopBoost()
 	if not root then
 		return
@@ -153,6 +178,7 @@ local function startBoost(direction: Vector3, fromSpeed: number, toSpeed: number
 	boostLength = length
 	boostFrom = fromSpeed
 	boostTo = toSpeed
+	boostEase = ease or 1
 end
 
 local function cancelSugar()
@@ -179,32 +205,66 @@ local function canSlide(): boolean
 	return os.clock() - lastSlide >= Move.SlideTime + Move.SlideCooldown
 end
 
+local slideSound = Instance.new("Sound")
+slideSound.SoundId = "rbxasset://sounds/swordlunge.wav"
+slideSound.PlaybackSpeed = 0.55
+slideSound.Volume = 0.35
+slideSound.Parent = script
+
 local function slide()
 	lastSlide = os.clock()
 	cancelSugar()
-	startBoost(moveDirection(), Move.SlideSpeed, Move.WalkSpeed, Move.SlideTime)
+	-- A burst of speed (a bit more if you're already fast) that slows down
+	-- smoothly, fast at first and then gliding
+	local r = root :: BasePart
+	local velocity = r.AssemblyLinearVelocity
+	local current = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local startSpeed = math.max(Move.SlideSpeed, current + 12)
+	startBoost(moveDirection(), startSpeed, Move.SlideEndSpeed or Move.WalkSpeed * 0.55, Move.SlideTime, 1.7)
 	setStance("Slide")
-	CameraFx.fovPunch(6)
+	CameraFx.fovPunch(7)
+	slideSound:Play()
 end
 
--- C / Ctrl pressed: slide if running, otherwise crouch
-local function crouchOrSlide()
+-- C / Ctrl pressed: slide if running, otherwise crouch (tap) or lie down
+-- (hold, see the Heartbeat loop)
+local function onCrouchPressed()
+	crouchHeld = true
+	crouchPressedAt = os.clock()
+	holdToProne = false
+	tapStandsUp = false
 	if not humanoid or humanoid.Health <= 0 then
 		return
 	end
 	if stance == "Prone" then
-		setStance("Crouch")
+		setStance("Crouch") -- get up onto one knee
 	elseif canSlide() then
 		slide()
 	elseif stance == "Stand" then
 		setStance("Crouch")
+		holdToProne = true
+	elseif stance == "Crouch" then
+		holdToProne = true
+		tapStandsUp = true
 	end
+end
+
+local function onCrouchReleased()
+	crouchHeld = false
+	if tapStandsUp and stance == "Crouch" and os.clock() - crouchPressedAt < Move.ProneHoldTime then
+		standUp() -- a quick tap while crouched stands you up
+	end
+	holdToProne = false
+	tapStandsUp = false
 end
 
 local function tryDash()
 	local h, r, c = humanoid, root, character
 	if not h or not r or not c or h.Health <= 0 then
 		return
+	end
+	if c:GetAttribute("PerkDash") ~= true then
+		return -- dashing is a perk (Hot Sauce), picked in the Loadout
 	end
 	if StatusRules.speedMultiplier(c) == 0 or stance == "Prone" then
 		return -- stuck, slipping or lying down
@@ -231,6 +291,9 @@ local function tryDoubleJump()
 	end
 	if onGround() or usedDoubleJump or os.clock() - leftGroundAt < 0.12 then
 		return
+	end
+	if not (character and character:GetAttribute("PerkDoubleJump") == true) then
+		return -- double jump is a perk (Jumping Beans), picked in the Loadout
 	end
 	usedDoubleJump = true
 	local velocity = r.AssemblyLinearVelocity
@@ -264,6 +327,9 @@ local function onCharacterAdded(newCharacter: Model)
 	stance = "Stand"
 	FpsState.stance = "Stand"
 	crouchHeld = false
+	holdToProne = false
+	tapStandsUp = false
+	cameraEye = Vector3.zero
 
 	local myHumanoid = humanoid :: Humanoid
 	isR15 = myHumanoid.RigType == Enum.HumanoidRigType.R15
@@ -305,7 +371,8 @@ RunService.Heartbeat:Connect(function()
 		local stanceSpeed = if stance == "Crouch" then Move.CrouchSpeed elseif stance == "Prone" then Move.ProneSpeed else 1
 		local pourSpeed = if FpsState.pouring then GameConfig.Sugar.PourWalkSpeed else 1
 		local aimSpeed = if FpsState.aiming then Move.AimSpeed or 1 else 1
-		h.WalkSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed * aimSpeed
+		local perkSpeed = (c:GetAttribute("PerkSpeed") :: number?) or 1 -- Fast Food perk
+		h.WalkSpeed = Move.WalkSpeed * multiplier * stanceSpeed * pourSpeed * aimSpeed * perkSpeed
 		h.JumpPower = if multiplier == 0 or stance == "Prone" then 0 else Move.JumpPower
 		h.PlatformStand = StatusRules.isSlipping(c)
 		if multiplier == 0 and boostForce then
@@ -314,6 +381,14 @@ RunService.Heartbeat:Connect(function()
 		if h.Health <= 0 and stance ~= "Stand" then
 			stance = "Stand"
 			FpsState.stance = "Stand"
+		end
+		-- Held C/Ctrl long enough: lie down
+		if crouchHeld and holdToProne and stance == "Crouch" and os.clock() - crouchPressedAt >= Move.ProneHoldTime then
+			holdToProne = false
+			tapStandsUp = false
+			if onGround() and h.Health > 0 then
+				setStance("Prone")
+			end
 		end
 	end
 	if r then
@@ -338,7 +413,22 @@ RunService.Heartbeat:Connect(function()
 		end
 		return
 	end
-	local speed = boostFrom + (boostTo - boostFrom) * progress
+	-- Slowing down: evenly, or (slides) quickly at first and then gliding
+	local eased = 1 - (1 - progress) ^ boostEase
+	local speed = boostFrom + (boostTo - boostFrom) * eased
+	-- Slid into a wall? Stop sliding instead of pushing against it
+	if stance == "Slide" and r and progress > 0.15 then
+		local velocity = r.AssemblyLinearVelocity
+		if Vector3.new(velocity.X, 0, velocity.Z).Magnitude < speed * 0.35 then
+			stopBoost()
+			if crouchHeld then
+				setStance("Crouch")
+			else
+				standUp()
+			end
+			return
+		end
+	end
 	boostForce.VectorVelocity = boostDirection * speed
 end)
 
@@ -346,41 +436,11 @@ end)
 
 local function onCrouch(_, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then
-		if touchOnly then
-			-- Phones: the button toggles crouching
-			if stance == "Crouch" or stance == "Prone" then
-				crouchHeld = false
-				standUp()
-			else
-				crouchHeld = true
-				crouchOrSlide()
-			end
-		else
-			crouchHeld = true
-			crouchOrSlide()
-		end
-	elseif state == Enum.UserInputState.End and not touchOnly then
-		crouchHeld = false
-		if stance == "Crouch" then
-			standUp()
-		end
-	end
-	return Enum.ContextActionResult.Sink
-end
-
-local function onProne(_, state: Enum.UserInputState)
-	if state ~= Enum.UserInputState.Begin then
-		return Enum.ContextActionResult.Sink
-	end
-	if stance == "Prone" then
+		onCrouchPressed()
+	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
 		if crouchHeld then
-			setStance("Crouch")
-		else
-			standUp()
+			onCrouchReleased()
 		end
-	elseif onGround() and humanoid and humanoid.Health > 0 then
-		stopBoost() -- dive out of a slide
-		setStance("Prone")
 	end
 	return Enum.ContextActionResult.Sink
 end
@@ -393,12 +453,35 @@ local function onDash(_, state: Enum.UserInputState)
 end
 
 ContextActionService:BindAction("Crouch", onCrouch, true, Enum.KeyCode.C, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB)
-ContextActionService:BindAction("Prone", onProne, true, Enum.KeyCode.Z, Enum.KeyCode.ButtonY)
-ContextActionService:BindAction("Dash", onDash, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX)
 ContextActionService:SetTitle("Crouch", "Crouch")
-ContextActionService:SetTitle("Prone", "Lie down")
-ContextActionService:SetTitle("Dash", "Dash")
-ContextActionService:SetPosition("Prone", UDim2.new(1, -170, 1, -150))
+
+-- Dash (Shift) is only there with the Hot Sauce perk, so the phone button
+-- only shows up then
+local dashBound = false
+local dashWatch: RBXScriptConnection? = nil
+local function refreshDash()
+	local current = player.Character
+	local has = current ~= nil and current:GetAttribute("PerkDash") == true
+	if has and not dashBound then
+		ContextActionService:BindAction("Dash", onDash, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX)
+		ContextActionService:SetTitle("Dash", "Dash")
+		ContextActionService:SetPosition("Dash", UDim2.new(1, -170, 1, -150))
+	elseif not has and dashBound then
+		ContextActionService:UnbindAction("Dash")
+	end
+	dashBound = has
+end
+local function watchDash(newCharacter: Model)
+	if dashWatch then
+		dashWatch:Disconnect()
+	end
+	dashWatch = newCharacter:GetAttributeChangedSignal("PerkDash"):Connect(refreshDash)
+	refreshDash()
+end
+player.CharacterAdded:Connect(watchDash)
+if player.Character then
+	watchDash(player.Character)
+end
 
 -- Space (or the A button): get up, jump out of a slide, or double jump
 UserInputService.InputBegan:Connect(function(input, gameProcessed)

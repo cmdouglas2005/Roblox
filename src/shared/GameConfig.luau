@@ -19,6 +19,12 @@ local GameConfig = {
 
 	-- Coins (spent in the store, press B or click the Store button)
 	CurrencyName = "Coins",
+	-- Assists: hurt someone for over AssistDamage of their health (0.25 = 25%)
+	-- in the AssistWindow seconds before someone else finishes them, and you
+	-- get AssistShare of the kill coins (0.25 = 25%)
+	AssistDamage = 0.25,
+	AssistShare = 0.25,
+	AssistWindow = 15,
 	KillReward = 10, -- coins for each kill
 	PlayReward = 15, -- coins for finishing a match
 	WinReward = 50, -- extra coins for winning a match
@@ -55,25 +61,28 @@ local GameConfig = {
 		WalkSpeed = 22, -- normal running speed (Roblox's default is 16)
 		JumpPower = 50,
 
-		SlideSpeed = 60, -- speed at the start of a slide (C or Ctrl while running)
-		SlideTime = 0.7, -- how long a slide lasts
-		SlideCooldown = 0.6,
+		SlideSpeed = 62, -- speed at the start of a slide (C or Ctrl while running)
+		SlideEndSpeed = 12, -- it slows down smoothly to this speed
+		SlideTime = 0.9, -- how long a slide lasts
+		SlideCooldown = 0.5,
 
-		DashSpeed = 90, -- speed of a dash (Shift)
+		ProneHoldTime = 0.45, -- hold C or Ctrl this long (seconds) to lie down
+
+		DashSpeed = 90, -- speed of a dash (Shift, with the Hot Sauce perk)
 		DashTime = 0.16, -- how long a dash lasts
 		DashCooldown = 1.5,
 
-		DoubleJumpPower = 48, -- upward speed of the second jump (Space in the air)
+		DoubleJumpPower = 48, -- upward speed of the second jump (Space in the air, with the Jumping Beans perk)
 
-		CrouchSpeed = 0.55, -- walking speed while crouched (hold C or Ctrl), 0.55 = 55%
-		ProneSpeed = 0.3, -- crawling speed while lying down (Z)
+		CrouchSpeed = 0.55, -- walking speed while crouched (tap C or Ctrl), 0.55 = 55%
+		ProneSpeed = 0.3, -- crawling speed while lying down (hold C or Ctrl)
 		AimSpeed = 0.7, -- walking speed while aiming down sights (hold right-click)
 	},
 
 	-- Sugar packet ability: press H to pour one into your mouth and heal
 	Sugar = {
 		Heal = 80, -- total health it gives back
-		HealTime = 3, -- seconds the healing takes (it starts after pouring)
+		HealTime = 1.2, -- seconds the healing takes (it starts after pouring; fast, so it feels like a rush)
 		PourTime = 1.2, -- seconds of pouring (you can't shoot while pouring)
 		Cooldown = 18, -- seconds before you can use it again
 		PourWalkSpeed = 0.6, -- walking speed while pouring (0.6 = 60%)

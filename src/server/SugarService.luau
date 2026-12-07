@@ -131,7 +131,10 @@ function SugarService.start(character: Model)
 		if humanoid.Health <= 0 or character.Parent == nil then
 			return
 		end
-		character:SetAttribute("SugarReadyAt", now() + Sugar.Cooldown)
+		-- Sugar Rush perk makes it recharge faster
+		local recharge = Sugar.Cooldown * ((character:GetAttribute("PerkSugar") :: number?) or 1)
+		character:SetAttribute("SugarCooldownTotal", recharge)
+		character:SetAttribute("SugarReadyAt", now() + recharge)
 		healOverTime(humanoid, character)
 	end)
 end

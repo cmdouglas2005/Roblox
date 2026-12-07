@@ -1,8 +1,8 @@
 -- Hud: everything drawn on the screen.
---   Middle: crosshair (opens up to show your weapon's spread), hit markers,
---           kill banner, sniper scope, status warnings, sugar pouring bar
+--   Middle: hit markers, kill banner, sniper scope, status warnings, sugar
+--           pouring bar, assist popups (the crosshair is Crosshair.client.luau)
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
---   Corners: health, coins, ammo, round timer, kill feed, scores, controls
+--   Corners: health, coins, ammo, round timer, kill feed, controls list (K)
 --   Bottom: the sugar packet ability (H) and your ability (G: a grenade or
 --           trap), with their cooldowns
 
@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
@@ -24,6 +25,7 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local hitConfirm = remotes:WaitForChild("HitConfirm") :: RemoteEvent
 local killFeed = remotes:WaitForChild("KillFeed") :: RemoteEvent
 local damaged = remotes:WaitForChild("Damaged") :: RemoteEvent
+local assistRemote = remotes:WaitForChild("Assist") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -144,28 +146,6 @@ box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 local scopeDot = box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = RED, Parent = lens })
 corner(scopeDot, UDim.new(0.5, 0))
 
----------------------------------------------------------------- Crosshair
-
-local crosshair = box({ Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 })
-local function crossLine(size: Vector2, anchor: Vector2): Frame
-	local line = box({ Size = UDim2.fromOffset(size.X, size.Y), AnchorPoint = anchor, BackgroundColor3 = WHITE, Parent = crosshair })
-	outlineStroke(line, 1)
-	return line
-end
-local lineTop = crossLine(Vector2.new(2, 9), Vector2.new(0.5, 1))
-local lineBottom = crossLine(Vector2.new(2, 9), Vector2.new(0.5, 0))
-local lineLeft = crossLine(Vector2.new(9, 2), Vector2.new(1, 0.5))
-local lineRight = crossLine(Vector2.new(9, 2), Vector2.new(0, 0.5))
-local dot = box({ Size = UDim2.fromOffset(3, 3), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, Parent = crosshair })
-outlineStroke(dot, 1)
-
--- How many pixels wide a spread angle looks on screen
-local function spreadPixels(spread: number): number
-	local camera = workspace.CurrentCamera
-	local focal = (camera.ViewportSize.Y / 2) / math.tan(math.rad(camera.FieldOfView) / 2)
-	return math.tan(spread) * focal
-end
-
 ---------------------------------------------------------------- Hit markers, damage numbers, kill banner
 
 local hitMarker = box({ Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 })
@@ -256,6 +236,35 @@ hitConfirm.OnClientEvent:Connect(function(killed: boolean, headshot: boolean, am
 	else
 		ClientVfx.sound(HIT_SOUND, nil, if headshot then 0.45 else 0.3, if headshot then 2.6 else 2)
 	end
+end)
+
+-- Assist: you hurt someone a lot and a teammate (or anyone) finished them
+local assistLabel = label({
+	Size = UDim2.fromOffset(600, 30),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.67),
+	TextSize = 24,
+	TextColor3 = Color3.fromRGB(120, 220, 255),
+	TextStrokeTransparency = 0,
+	TextTransparency = 1,
+})
+local assistScale = Instance.new("UIScale")
+assistScale.Parent = assistLabel
+local assistToken = 0
+assistRemote.OnClientEvent:Connect(function(victimName: string?, coins: number?)
+	assistToken += 1
+	local token = assistToken
+	assistLabel.Text = string.format("ASSIST  %s   +%d %s", string.upper(victimName or ""), coins or 0, string.lower(GameConfig.CurrencyName))
+	assistLabel.TextTransparency = 0
+	assistLabel.TextStrokeTransparency = 0
+	assistScale.Scale = 1.4
+	tween(assistScale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
+	ClientVfx.sound(HIT_SOUND, nil, 0.35, 1.5)
+	task.delay(1.8, function()
+		if assistToken == token then
+			tween(assistLabel, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		end
+	end)
 end)
 
 ---------------------------------------------------------------- Getting hit: red flash and direction arrows
@@ -527,21 +536,59 @@ local ammoLabel = label({
 	Text = "",
 })
 
--- Controls help (left side): shown in the lobby and for the first few
--- seconds of each life, so it doesn't clutter the fight
-local HELP_SECONDS = 8
-local lastSpawn = os.clock()
-local controlsHelp = label({
-	Size = UDim2.fromOffset(520, 80),
-	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 20, 0.5, 30),
+-- Controls help (left side): the list shows for a few seconds after you
+-- join, then fades away. X closes it, and K shows or hides it any time.
+local HELP_SECONDS = 12
+local helpUntil = os.clock() + HELP_SECONDS
+local helpPinned = false -- opened with K: stays until closed
+local helpPanel = Instance.new("CanvasGroup")
+helpPanel.Size = UDim2.fromOffset(590, 96)
+helpPanel.AnchorPoint = Vector2.new(0, 0.5)
+helpPanel.Position = UDim2.new(0, 20, 0.5, 30)
+helpPanel.BackgroundColor3 = Color3.fromRGB(20, 18, 26)
+helpPanel.BackgroundTransparency = 0.35
+helpPanel.BorderSizePixel = 0
+helpPanel.Parent = gui
+corner(helpPanel, UDim.new(0, 10))
+label({
+	Size = UDim2.new(1, -54, 1, -8),
+	Position = UDim2.fromOffset(12, 4),
 	TextSize = 15,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	TextTransparency = 0.2,
+	TextTransparency = 0.1,
 	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons   F: quick melee\n"
-		.. "G: ability (grenade or trap)   H: sugar heal   Shift: dash   Space in air: double jump\n"
-		.. "Hold C/Ctrl: crouch (slide when running)   Z: lie down   In the lobby: B store, L loadout, V vote",
+		.. "G: ability (grenade or trap)   H: sugar heal   Perks: Shift dash, Space in air double jump\n"
+		.. "C/Ctrl: tap to crouch (slide when running), hold to lie down\n"
+		.. "Lobby: B store, L loadout, V vote, P play          K: show or hide this list",
+	Parent = helpPanel,
 })
+local helpClose = Instance.new("TextButton")
+helpClose.Size = UDim2.fromOffset(30, 30)
+helpClose.AnchorPoint = Vector2.new(1, 0)
+helpClose.Position = UDim2.new(1, -8, 0, 8)
+helpClose.BackgroundColor3 = Color3.fromRGB(220, 80, 70)
+helpClose.BorderSizePixel = 0
+helpClose.Font = FONT
+helpClose.Text = "X"
+helpClose.TextSize = 18
+helpClose.TextColor3 = WHITE
+helpClose.Parent = helpPanel
+corner(helpClose, UDim.new(0, 8))
+
+local function hideHelp()
+	helpPinned = false
+	helpUntil = 0
+end
+helpClose.MouseButton1Click:Connect(hideHelp)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.K then
+		if helpPinned or os.clock() < helpUntil then
+			hideHelp()
+		else
+			helpPinned = true
+		end
+	end
+end)
 
 ---------------------------------------------------------------- Every frame
 
@@ -558,26 +605,10 @@ local function updateFrame(dt: number)
 	local alive = humanoid ~= nil and humanoid.Health > 0
 	local stats = myStats()
 
-	-- Crosshair opens to show the weapon's spread, plus a kick when shooting
-	FpsState.bloom *= math.exp(-dt * 6)
-	-- Aiming down sights: just the dot (snipers get the scope once it's up)
-	local aimAmount = FpsState.aimAmount
-	local scoped = FpsState.aiming and stats ~= nil and stats.Zoom == true and aimAmount > 0.85
+	-- Snipers get the scope once they're aimed in (the crosshair is drawn
+	-- by Crosshair.client.luau)
+	local scoped = FpsState.aiming and stats ~= nil and stats.Zoom == true and FpsState.aimAmount > 0.85
 	scope.Visible = scoped and alive
-	crosshair.Visible = alive and stats ~= nil and not scoped
-	if stats then
-		local gun = stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
-		local lines = gun and aimAmount < 0.5
-		local gap = 5 + spreadPixels(WeaponConfig.shotSpread(stats, FpsState.aiming)) + FpsState.bloom * 14
-		lineTop.Visible = lines
-		lineBottom.Visible = lines
-		lineLeft.Visible = lines
-		lineRight.Visible = lines
-		lineTop.Position = UDim2.fromOffset(0, -gap)
-		lineBottom.Position = UDim2.fromOffset(0, gap)
-		lineLeft.Position = UDim2.fromOffset(-gap, 0)
-		lineRight.Position = UDim2.fromOffset(gap, 0)
-	end
 	if scoped then
 		local size = viewport.Y * 0.92
 		lens.Size = UDim2.fromOffset(size, size)
@@ -661,13 +692,18 @@ local function updateFrame(dt: number)
 	-- Lobby: the vote menu sits at the bottom, so the ability boxes hide
 	local inLobby = ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
 	sugarBox.Visible = alive and not inLobby
-	controlsHelp.Visible = inLobby or now - lastSpawn < HELP_SECONDS
+	-- Controls list: fades out over its last second
+	local helpLeft = if helpPinned then math.huge else helpUntil - now
+	helpPanel.Visible = helpLeft > 0
+	helpPanel.GroupTransparency = if helpLeft < 1 then 1 - math.max(helpLeft, 0) else 0
 
 	-- Sugar ability: cooldown shade and seconds
 	local readyAt = if character then character:GetAttribute("SugarReadyAt") or 0 else 0
 	local left = math.max(0, readyAt - serverNow)
 	local ready = left <= 0
-	sugarShade.Size = UDim2.fromScale(1, if ready then 0 else math.clamp(left / GameConfig.Sugar.Cooldown, 0, 1))
+	-- (the Sugar Rush perk makes the whole wait shorter)
+	local sugarTotal = if character then (character:GetAttribute("SugarCooldownTotal") :: number?) else nil
+	sugarShade.Size = UDim2.fromScale(1, if ready then 0 else math.clamp(left / (sugarTotal or GameConfig.Sugar.Cooldown), 0, 1))
 	sugarTime.Text = if ready then "" else tostring(math.ceil(left))
 	sugarStroke.Color = if ready then SUGAR_PINK else Color3.fromRGB(90, 80, 95)
 	if ready and not sugarWasReady then
@@ -701,7 +737,8 @@ local function updateFrame(dt: number)
 		local abilityReadyAt = (character :: Model):GetAttribute("AbilityReadyAt") or 0
 		local abilityLeft = math.max(0, abilityReadyAt - serverNow)
 		local abilityReady = abilityLeft <= 0
-		local total = (weapon and weapon.AbilityCooldown) or 12
+		-- (the Second Helping perk makes the whole wait shorter)
+		local total = ((character :: Model):GetAttribute("AbilityCooldownTotal") :: number?) or (weapon and weapon.AbilityCooldown) or 12
 		grenadeShade.Size = UDim2.fromScale(1, if abilityReady then 0 else math.clamp(abilityLeft / total, 0, 1))
 		grenadeTime.Text = if abilityReady then "" else tostring(math.ceil(abilityLeft))
 		grenadeStroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
@@ -741,7 +778,6 @@ end
 RunService.RenderStepped:Connect(updateFrame)
 
 player.CharacterAdded:Connect(function()
-	lastSpawn = os.clock()
 	streak = 0
 	damageFlash = 0
 	trailFraction = 1
@@ -828,7 +864,11 @@ local function updateRound()
 		banner.Text = message
 		banner.Visible = true
 	else
-		roundLabel.Text = string.format("Lobby: next match in %d   (B: store, L: loadout)", timeLeft)
+		if message ~= "" then
+			roundLabel.Text = "Lobby: " .. message -- waiting for someone to be ready
+		else
+			roundLabel.Text = string.format("Lobby: next match in %d   (B: store, L: loadout)", timeLeft)
+		end
 		banner.Visible = false
 	end
 end
@@ -871,7 +911,7 @@ updateRound()
 
 local feed = box({
 	Size = UDim2.fromOffset(380, 160),
-	Position = UDim2.fromOffset(20, 164), -- under the Store and Loadout buttons
+	Position = UDim2.fromOffset(20, 212), -- under the Store, Loadout and Settings buttons
 	BackgroundTransparency = 1,
 })
 local layout = Instance.new("UIListLayout")

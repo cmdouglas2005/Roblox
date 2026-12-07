@@ -7,14 +7,15 @@
 --             "Throwable". Throwables are abilities: everyone can pick one in the
 --             Loadout menu for free, you throw it with G, and it recharges after
 --             AbilityCooldown seconds.
---   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store)
+--   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store). The class
+--             decides which page of the Loadout and Store it's on (see Pages)
 --   Faction   which restaurant makes it (gives a small bonus, see Factions below)
 --   Kind      how it works:
 --               "hitscan"    hits instantly where you aim (guns)
 --               "projectile" flies through the air and explodes (rockets, grenades)
 --               "melee"      a close-range swing
 --               "trap"       placed on the floor, goes off when an enemy walks near
---   Price     cost in the store (0 = everyone owns it from the start)
+--   Price     cost in the store (0 = a starter: everyone owns it from the start)
 --   AbilityCooldown  (throwables) seconds before you can throw it again
 --   Effect    (optional) a status effect it puts on whoever it hits, see Effects below
 --   FalloffStart, FalloffEnd, FalloffMin  (optional, guns) damage drops after
@@ -82,6 +83,43 @@ WeaponConfig.StoreSlots = { "Primary", "Secondary", "Melee" }
 -- the hotbar: you throw it with G, and the screen shows when it's ready.
 WeaponConfig.HotbarSlots = { "Primary", "Secondary", "Melee" }
 
+-- Pages: the Loadout and Store show each slot's weapons one page at a time.
+-- A page holds weapons of these classes, and each page has a free starter
+-- (a weapon with Price = 0).
+WeaponConfig.Pages = {
+	Primary = {
+		{ Name = "Assault Rifles", Classes = { "Assault Rifle" } },
+		{ Name = "SMGs", Classes = { "SMG" } },
+		{ Name = "Shotguns", Classes = { "Shotgun" } },
+		{ Name = "Snipers", Classes = { "Sniper Rifle" } },
+	},
+	Secondary = {
+		{ Name = "Pistols", Classes = { "Pistol", "Burst Pistol", "Heavy Pistol", "Hand Cannon", "Machine Pistol", "Auto Pistol", "Sawed-Off Shotgun", "Pocket Shotgun" } },
+		{ Name = "LMGs", Classes = { "LMG" } },
+		{ Name = "Rocket Launchers", Classes = { "Rocket Launcher" } },
+	},
+	Melee = {
+		{ Name = "Melee", Classes = {} }, -- every melee weapon
+	},
+	Throwable = {
+		{ Name = "Grenades", Classes = { "Grenade", "Freeze Grenade", "Heavy Grenade", "Fire Grenade", "Smoke Grenade", "Impact Grenade", "Flashbang", "Sticky Grenade", "Gas Grenade", "Slippery Grenade" } },
+		{ Name = "Traps", Classes = { "Trap", "Mine", "Puddle", "Alarm" } },
+	},
+}
+
+-- Guns held in one hand (pistols and little shotguns). Everything else in
+-- the Secondary slot (LMGs, rocket launchers) is held like a Primary.
+WeaponConfig.OneHanded = {
+	["Pistol"] = true,
+	["Burst Pistol"] = true,
+	["Heavy Pistol"] = true,
+	["Hand Cannon"] = true,
+	["Machine Pistol"] = true,
+	["Auto Pistol"] = true,
+	["Sawed-Off Shotgun"] = true,
+	["Pocket Shotgun"] = true,
+}
+
 -- What everyone has equipped until they choose something else
 WeaponConfig.DefaultLoadout = {
 	Primary = "Cheeseburger",
@@ -95,7 +133,7 @@ WeaponConfig.Weapons = {
 	["Cheeseburger"] = {
 		Icon = "🍔",
 		Slot = "Primary", Class = "Assault Rifle", Faction = "Burger Joint", Kind = "hitscan",
-		Price = 0,
+		Price = 0, -- starter: everyone has it
 		Description = "Fires pickle slices. Solid all-rounder.",
 		Damage = 18, HeadshotMultiplier = 1.5, Cooldown = 0.1, Automatic = true,
 		Range = 300, Spread = 0.022, FalloffStart = 60, FalloffEnd = 160, FalloffMin = 0.7, MagSize = 30, ReloadTime = 1.8,
@@ -106,7 +144,7 @@ WeaponConfig.Weapons = {
 	["Ketchup Bottle"] = {
 		Icon = "🍅",
 		Slot = "Primary", Class = "SMG", Faction = "Burger Joint", Kind = "hitscan",
-		Price = 150,
+		Price = 0, -- starter: everyone has it
 		Description = "Rapid condiment bursts.",
 		Damage = 12, HeadshotMultiplier = 1.4, Cooldown = 0.075, Automatic = true,
 		Range = 200, Spread = 0.04, FalloffStart = 35, FalloffEnd = 100, FalloffMin = 0.55, MagSize = 35, ReloadTime = 1.6,
@@ -125,21 +163,10 @@ WeaponConfig.Weapons = {
 		ProjectileColor = Color3.fromRGB(40, 30, 30),
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
-	["Bucket of Chicken"] = {
-		Icon = "🍗",
-		Slot = "Primary", Class = "LMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
-		Price = 400,
-		Description = "A sustained barrage of chicken pieces. Huge magazine, slow reload.",
-		Damage = 16, HeadshotMultiplier = 1.3, Cooldown = 0.09, Automatic = true,
-		Range = 260, Spread = 0.05, FalloffStart = 70, FalloffEnd = 180, FalloffMin = 0.7, MagSize = 80, ReloadTime = 4,
-		Look = { Shape = "Cylinder", Size = Vector3.new(2, 1.8, 1.8), Color = Color3.fromRGB(220, 40, 40), Accent = Color3.fromRGB(250, 250, 250) },
-		ProjectileColor = Color3.fromRGB(210, 140, 50),
-		Sound = "rbxasset://sounds/paintball.wav",
-	},
 	["Footlong Hot Dog"] = {
 		Icon = "🌭",
 		Slot = "Primary", Class = "Sniper Rifle", Faction = "Bakery", Kind = "hitscan",
-		Price = 450,
+		Price = 0, -- starter: everyone has it
 		Description = "High-powered precision shot. Headshots are a one-hit kill. Right-click to use the scope.",
 		Damage = 100, HeadshotMultiplier = 2, Cooldown = 1.3, Automatic = false,
 		Range = 700, Spread = 0, Zoom = true, MagSize = 5, ReloadTime = 2.4,
@@ -150,7 +177,7 @@ WeaponConfig.Weapons = {
 	["Popcorn Bucket"] = {
 		Icon = "🍿",
 		Slot = "Primary", Class = "Shotgun", Faction = "Candy Shop", Kind = "hitscan",
-		Price = 300,
+		Price = 0, -- starter: everyone has it
 		Description = "A wide spread of popcorn. Deadly up close.",
 		Damage = 15, Pellets = 8, HeadshotMultiplier = 1.2, Cooldown = 0.85, Automatic = false,
 		Range = 90, Spread = 0.11, FalloffStart = 12, FalloffEnd = 45, FalloffMin = 0.3, MagSize = 6, ReloadTime = 2.2,
@@ -158,16 +185,130 @@ WeaponConfig.Weapons = {
 		ProjectileColor = Color3.fromRGB(255, 250, 220),
 		Sound = "rbxasset://sounds/Rocket shot.wav",
 	},
-	["Oversized Burrito"] = {
-		Icon = "🌯",
-		Slot = "Primary", Class = "Rocket Launcher", Faction = "Mexican Grill", Kind = "projectile",
-		Price = 600,
-		Description = "Launches explosive burritos that leave you burning.",
-		Damage = 140, Radius = 12, Cooldown = 1, Automatic = false,
-		Range = 300, Speed = 90, GravityScale = 0.1, Lifetime = 4, MagSize = 1, ReloadTime = 2.2,
-		Effect = { Type = "Burn", Damage = 5, Ticks = 4, Interval = 0.5 },
-		Look = { Shape = "Cylinder", Size = Vector3.new(3, 1.4, 1.4), Color = Color3.fromRGB(235, 210, 160), Accent = Color3.fromRGB(150, 90, 50) },
-		ProjectileColor = Color3.fromRGB(235, 210, 160), ProjectileSize = 1.6,
+
+	["Pepperoni Pizza"] = {
+		Icon = "🍕",
+		Slot = "Primary", Class = "Assault Rifle", Faction = "Pizzeria", Kind = "hitscan",
+		Price = 350,
+		Description = "Fires pepperoni discs. Hits harder than the Cheeseburger, but fires slower.",
+		Damage = 23, HeadshotMultiplier = 1.5, Cooldown = 0.13, Automatic = true,
+		Range = 300, Spread = 0.018, FalloffStart = 70, FalloffEnd = 180, FalloffMin = 0.7, MagSize = 25, ReloadTime = 2,
+		Look = { Shape = "Block", Size = Vector3.new(1.4, 0.3, 2.2), Color = Color3.fromRGB(250, 200, 80), Accent = Color3.fromRGB(190, 50, 40) },
+		ProjectileColor = Color3.fromRGB(190, 50, 40),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Taco"] = {
+		Icon = "🌮",
+		Slot = "Primary", Class = "Assault Rifle", Faction = "Mexican Grill", Kind = "hitscan",
+		Price = 450,
+		Description = "Fires bursts of taco fillings, three at a time. Hold to keep bursting.",
+		Damage = 19, HeadshotMultiplier = 1.5, Cooldown = 0.34, Automatic = true,
+		Burst = 3, BurstDelay = 0.07,
+		Range = 300, Spread = 0.018, FalloffStart = 60, FalloffEnd = 170, FalloffMin = 0.7, MagSize = 27, ReloadTime = 2,
+		Look = { Shape = "Block", Size = Vector3.new(0.8, 1.2, 2), Color = Color3.fromRGB(240, 200, 90), Accent = Color3.fromRGB(110, 190, 60) },
+		ProjectileColor = Color3.fromRGB(110, 190, 60),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Orange Chicken"] = {
+		Icon = "🍊",
+		Slot = "Primary", Class = "Assault Rifle", Faction = "Chinese Takeout", Kind = "hitscan",
+		Price = 550,
+		Description = "Fires sticky chicken pieces that slow down whoever you hit. Big magazine.",
+		Damage = 16, HeadshotMultiplier = 1.5, Cooldown = 0.095, Automatic = true,
+		Range = 280, Spread = 0.024, FalloffStart = 55, FalloffEnd = 150, FalloffMin = 0.7, MagSize = 32, ReloadTime = 2.1,
+		Effect = { Type = "Slow", Amount = 0.8, Duration = 1 },
+		Look = { Shape = "Block", Size = Vector3.new(1.2, 1, 1.6), Color = Color3.fromRGB(245, 245, 240), Accent = Color3.fromRGB(240, 120, 30) },
+		ProjectileColor = Color3.fromRGB(240, 120, 30),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["French Fry Carton"] = {
+		Icon = "🍟",
+		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 350,
+		Description = "Rapidly launches fries. Deadly up close, weak far away.",
+		Damage = 11, HeadshotMultiplier = 1.4, Cooldown = 0.068, Automatic = true,
+		Range = 180, Spread = 0.045, FalloffStart = 30, FalloffEnd = 90, FalloffMin = 0.5, MagSize = 40, ReloadTime = 1.7,
+		Look = { Shape = "Block", Size = Vector3.new(1, 1.2, 1.4), Color = Color3.fromRGB(220, 40, 40), Accent = Color3.fromRGB(255, 210, 80) },
+		ProjectileColor = Color3.fromRGB(255, 210, 80),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Chicken Nugget Box"] = {
+		Icon = "🐔",
+		Slot = "Primary", Class = "SMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 450,
+		Description = "Fires miniature nuggets. Steadier than the fries.",
+		Damage = 13, HeadshotMultiplier = 1.4, Cooldown = 0.085, Automatic = true,
+		Range = 200, Spread = 0.035, FalloffStart = 35, FalloffEnd = 100, FalloffMin = 0.55, MagSize = 32, ReloadTime = 1.6,
+		Look = { Shape = "Block", Size = Vector3.new(1.1, 0.9, 1.5), Color = Color3.fromRGB(240, 190, 60), Accent = Color3.fromRGB(200, 130, 50) },
+		ProjectileColor = Color3.fromRGB(215, 150, 60),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Hard-Shell Taco"] = {
+		Icon = "🌮",
+		Slot = "Primary", Class = "Shotgun", Faction = "Mexican Grill", Kind = "hitscan",
+		Price = 400,
+		Description = "Blasts tortilla fragments that leave a spicy burn.",
+		Damage = 13, Pellets = 7, HeadshotMultiplier = 1.2, Cooldown = 0.75, Automatic = false,
+		Range = 90, Spread = 0.1, FalloffStart = 12, FalloffEnd = 45, FalloffMin = 0.3, MagSize = 6, ReloadTime = 2.1,
+		Effect = { Type = "Burn", Damage = 3, Ticks = 3, Interval = 0.5 },
+		Look = { Shape = "Block", Size = Vector3.new(0.7, 1.3, 1.8), Color = Color3.fromRGB(235, 185, 70), Accent = Color3.fromRGB(110, 190, 60) },
+		ProjectileColor = Color3.fromRGB(235, 185, 70),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Fortune Cookie"] = {
+		Icon = "🥠",
+		Slot = "Primary", Class = "Shotgun", Faction = "Chinese Takeout", Kind = "hitscan",
+		Price = 450,
+		Description = "Shatters into lots of little pieces. Wide and wild.",
+		Damage = 10, Pellets = 11, HeadshotMultiplier = 1.2, Cooldown = 0.8, Automatic = false,
+		Range = 85, Spread = 0.13, FalloffStart = 12, FalloffEnd = 45, FalloffMin = 0.3, MagSize = 6, ReloadTime = 2.2,
+		Look = { Shape = "Ball", Size = Vector3.new(1.4, 1, 1), Color = Color3.fromRGB(235, 190, 110), Accent = Color3.fromRGB(255, 255, 255) },
+		ProjectileColor = Color3.fromRGB(235, 190, 110),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Waffle Cone"] = {
+		Icon = "🍦",
+		Slot = "Primary", Class = "Shotgun", Faction = "Ice Cream Parlor", Kind = "hitscan",
+		Price = 550,
+		Description = "Fires a spread of ice cream that slows people down.",
+		Damage = 14, Pellets = 7, HeadshotMultiplier = 1.2, Cooldown = 0.85, Automatic = false,
+		Range = 90, Spread = 0.1, FalloffStart = 12, FalloffEnd = 45, FalloffMin = 0.3, MagSize = 5, ReloadTime = 2.2,
+		Effect = { Type = "Slow", Amount = 0.65, Duration = 1.4 },
+		Look = { Shape = "Block", Size = Vector3.new(1, 1, 2), Color = Color3.fromRGB(215, 160, 90), Accent = Color3.fromRGB(255, 180, 200) },
+		ProjectileColor = Color3.fromRGB(255, 200, 220),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Double-Barrel Corn Dog"] = {
+		Icon = "🌭",
+		Slot = "Primary", Class = "Shotgun", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 650,
+		Description = "Two huge blasts back to back, then a long reload.",
+		Damage = 19, Pellets = 8, HeadshotMultiplier = 1.2, Cooldown = 0.3, Automatic = false,
+		Range = 80, Spread = 0.1, FalloffStart = 10, FalloffEnd = 40, FalloffMin = 0.3, MagSize = 2, ReloadTime = 2.4,
+		Look = { Shape = "Block", Size = Vector3.new(1, 0.6, 2.6), Color = Color3.fromRGB(200, 130, 50), Accent = Color3.fromRGB(190, 70, 50) },
+		ProjectileColor = Color3.fromRGB(230, 170, 70),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Churro"] = {
+		Icon = "🍩",
+		Slot = "Primary", Class = "Sniper Rifle", Faction = "Bakery", Kind = "hitscan",
+		Price = 450,
+		Description = "A quick-firing marksman churro of cinnamon sugar. Right-click for the scope.",
+		Damage = 55, HeadshotMultiplier = 1.8, Cooldown = 0.42, Automatic = false,
+		Range = 600, Spread = 0.004, Zoom = true, MagSize = 8, ReloadTime = 2.2,
+		Look = { Shape = "Block", Size = Vector3.new(0.6, 0.6, 4), Color = Color3.fromRGB(200, 130, 60), Accent = Color3.fromRGB(240, 200, 150) },
+		ProjectileColor = Color3.fromRGB(240, 200, 150),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Shish Kebab"] = {
+		Icon = "🍢",
+		Slot = "Primary", Class = "Sniper Rifle", Faction = "Pretzel Stand", Kind = "hitscan",
+		Price = 650,
+		Description = "A heavy skewer shot. Slow, but one body shot plus any hit finishes someone.",
+		Damage = 130, HeadshotMultiplier = 2, Cooldown = 1.8, Automatic = false,
+		Range = 800, Spread = 0, Zoom = true, MagSize = 3, ReloadTime = 2.8,
+		Look = { Shape = "Block", Size = Vector3.new(0.5, 0.5, 4.5), Color = Color3.fromRGB(150, 90, 60), Accent = Color3.fromRGB(80, 160, 60) },
+		ProjectileColor = Color3.fromRGB(255, 160, 60),
 		Sound = "rbxasset://sounds/Rocket shot.wav",
 	},
 
@@ -175,7 +316,7 @@ WeaponConfig.Weapons = {
 	["Mustard Bottle"] = {
 		Icon = "🧴",
 		Slot = "Secondary", Class = "Pistol", Faction = "Burger Joint", Kind = "hitscan",
-		Price = 0,
+		Price = 0, -- starter: everyone has it
 		Description = "Semi-automatic and dependable.",
 		Damage = 30, HeadshotMultiplier = 1.5, Cooldown = 0.2, Automatic = false,
 		Range = 220, Spread = 0.012, FalloffStart = 50, FalloffEnd = 130, FalloffMin = 0.65, MagSize = 12, ReloadTime = 1.3,
@@ -208,11 +349,193 @@ WeaponConfig.Weapons = {
 		Sound = "rbxasset://sounds/paintball.wav",
 	},
 
+	["Bucket of Chicken"] = {
+		Icon = "🍗",
+		Slot = "Secondary", Class = "LMG", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 0, -- starter: everyone has it
+		Description = "A sustained barrage of chicken pieces. Huge magazine, slow reload.",
+		Damage = 16, HeadshotMultiplier = 1.3, Cooldown = 0.09, Automatic = true,
+		Range = 260, Spread = 0.05, FalloffStart = 70, FalloffEnd = 180, FalloffMin = 0.7, MagSize = 80, ReloadTime = 4,
+		Look = { Shape = "Cylinder", Size = Vector3.new(2, 1.8, 1.8), Color = Color3.fromRGB(220, 40, 40), Accent = Color3.fromRGB(250, 250, 250) },
+		ProjectileColor = Color3.fromRGB(210, 140, 50),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Oversized Burrito"] = {
+		Icon = "🌯",
+		Slot = "Secondary", Class = "Rocket Launcher", Faction = "Mexican Grill", Kind = "projectile",
+		Price = 0, -- starter: everyone has it
+		Description = "Launches explosive burritos that leave you burning.",
+		Damage = 140, Radius = 12, Cooldown = 1, Automatic = false,
+		Range = 300, Speed = 90, GravityScale = 0.1, Lifetime = 4, MagSize = 1, ReloadTime = 2.2,
+		Effect = { Type = "Burn", Damage = 5, Ticks = 4, Interval = 0.5 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(3, 1.4, 1.4), Color = Color3.fromRGB(235, 210, 160), Accent = Color3.fromRGB(150, 90, 50) },
+		ProjectileColor = Color3.fromRGB(235, 210, 160), ProjectileSize = 1.6,
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Soy Sauce Dispenser"] = {
+		Icon = "🍶",
+		Slot = "Secondary", Class = "Pistol", Faction = "Sushi Bar", Kind = "hitscan",
+		Price = 300,
+		Description = "Very accurate, and headshots hurt.",
+		Damage = 27, HeadshotMultiplier = 1.7, Cooldown = 0.24, Automatic = false,
+		Range = 260, Spread = 0.006, FalloffStart = 70, FalloffEnd = 170, FalloffMin = 0.7, MagSize = 12, ReloadTime = 1.4,
+		Look = { Shape = "Block", Size = Vector3.new(0.7, 1, 0.7), Color = Color3.fromRGB(240, 240, 235), Accent = Color3.fromRGB(200, 40, 40) },
+		ProjectileColor = Color3.fromRGB(70, 40, 25),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Wasabi Tube"] = {
+		Icon = "🍣",
+		Slot = "Secondary", Class = "Heavy Pistol", Faction = "Sushi Bar", Kind = "hitscan",
+		Price = 400,
+		Description = "Big damage, small tube.",
+		Damage = 46, HeadshotMultiplier = 1.6, Cooldown = 0.42, Automatic = false,
+		Range = 230, Spread = 0.012, FalloffStart = 50, FalloffEnd = 140, FalloffMin = 0.65, MagSize = 6, ReloadTime = 1.7,
+		Look = { Shape = "Block", Size = Vector3.new(0.5, 0.5, 1.6), Color = Color3.fromRGB(120, 190, 70), Accent = Color3.fromRGB(240, 240, 240) },
+		ProjectileColor = Color3.fromRGB(120, 200, 70),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Coffee Cup"] = {
+		Icon = "☕",
+		Slot = "Secondary", Class = "Hand Cannon", Faction = "Bakery", Kind = "hitscan",
+		Price = 500,
+		Description = "Piping-hot single shots. Slow, but they hit hard.",
+		Damage = 62, HeadshotMultiplier = 1.5, Cooldown = 0.7, Automatic = false,
+		Range = 250, Spread = 0.01, FalloffStart = 60, FalloffEnd = 150, FalloffMin = 0.7, MagSize = 5, ReloadTime = 2,
+		Look = { Shape = "Cylinder", Size = Vector3.new(1.2, 0.8, 0.8), Color = Color3.fromRGB(245, 240, 230), Accent = Color3.fromRGB(110, 70, 40) },
+		ProjectileColor = Color3.fromRGB(120, 80, 50),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Candy Dispenser"] = {
+		Icon = "🍬",
+		Slot = "Secondary", Class = "Machine Pistol", Faction = "Candy Shop", Kind = "hitscan",
+		Price = 450,
+		Description = "Sprays candy at an extreme fire rate.",
+		Damage = 9, HeadshotMultiplier = 1.3, Cooldown = 0.05, Automatic = true,
+		Range = 150, Spread = 0.05, FalloffStart = 25, FalloffEnd = 80, FalloffMin = 0.5, MagSize = 30, ReloadTime = 1.5,
+		Look = { Shape = "Block", Size = Vector3.new(0.4, 1.4, 0.5), Color = Color3.fromRGB(80, 170, 255), Accent = Color3.fromRGB(255, 120, 200) },
+		ProjectileColor = Color3.fromRGB(255, 120, 200),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Whipped Cream Can"] = {
+		Icon = "🍨",
+		Slot = "Secondary", Class = "Auto Pistol", Faction = "Ice Cream Parlor", Kind = "hitscan",
+		Price = 400,
+		Description = "A continuous spray that slightly slows whoever it hits.",
+		Damage = 11, HeadshotMultiplier = 1.3, Cooldown = 0.085, Automatic = true,
+		Range = 160, Spread = 0.04, FalloffStart = 30, FalloffEnd = 90, FalloffMin = 0.5, MagSize = 24, ReloadTime = 1.6,
+		Effect = { Type = "Slow", Amount = 0.85, Duration = 0.8 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(1.6, 0.6, 0.6), Color = Color3.fromRGB(220, 225, 235), Accent = Color3.fromRGB(255, 255, 255) },
+		ProjectileColor = Color3.fromRGB(255, 255, 255),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Mini Corn Dog"] = {
+		Icon = "🌭",
+		Slot = "Secondary", Class = "Sawed-Off Shotgun", Faction = "Fried Chicken Stand", Kind = "hitscan",
+		Price = 450,
+		Description = "Two close-range blasts, then reload.",
+		Damage = 14, Pellets = 6, HeadshotMultiplier = 1.2, Cooldown = 0.35, Automatic = false,
+		Range = 60, Spread = 0.12, FalloffStart = 8, FalloffEnd = 30, FalloffMin = 0.3, MagSize = 2, ReloadTime = 1.9,
+		Look = { Shape = "Block", Size = Vector3.new(0.5, 0.5, 1.4), Color = Color3.fromRGB(200, 130, 50), Accent = Color3.fromRGB(190, 70, 50) },
+		ProjectileColor = Color3.fromRGB(230, 170, 70),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Salt Shaker"] = {
+		Icon = "🧂",
+		Slot = "Secondary", Class = "Pocket Shotgun", Faction = "Pretzel Stand", Kind = "hitscan",
+		Price = 350,
+		Description = "A pocket-sized spread of salt for close calls.",
+		Damage = 11, Pellets = 5, HeadshotMultiplier = 1.2, Cooldown = 0.45, Automatic = false,
+		Range = 60, Spread = 0.1, FalloffStart = 8, FalloffEnd = 30, FalloffMin = 0.3, MagSize = 4, ReloadTime = 1.8,
+		Look = { Shape = "Block", Size = Vector3.new(0.6, 1, 0.6), Color = Color3.fromRGB(235, 240, 245), Accent = Color3.fromRGB(190, 195, 200) },
+		ProjectileColor = Color3.fromRGB(250, 250, 250),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Whole Pizza"] = {
+		Icon = "🍕",
+		Slot = "Secondary", Class = "LMG", Faction = "Pizzeria", Kind = "hitscan",
+		Price = 450,
+		Description = "A rotating disc magazine of pizza. Handles faster than other LMGs.",
+		Damage = 15, HeadshotMultiplier = 1.3, Cooldown = 0.085, Automatic = true,
+		Range = 260, Spread = 0.05, FalloffStart = 70, FalloffEnd = 180, FalloffMin = 0.7, MagSize = 70, ReloadTime = 3.6,
+		Look = { Shape = "Cylinder", Size = Vector3.new(0.4, 2.2, 2.2), Color = Color3.fromRGB(250, 200, 80), Accent = Color3.fromRGB(190, 50, 40) },
+		ProjectileColor = Color3.fromRGB(190, 50, 40),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Loaded Nachos"] = {
+		Icon = "🧀",
+		Slot = "Secondary", Class = "LMG", Faction = "Mexican Grill", Kind = "hitscan",
+		Price = 550,
+		Description = "A high-capacity chip launcher with a little spice.",
+		Damage = 14, HeadshotMultiplier = 1.3, Cooldown = 0.08, Automatic = true,
+		Range = 250, Spread = 0.055, FalloffStart = 60, FalloffEnd = 170, FalloffMin = 0.65, MagSize = 100, ReloadTime = 4.5,
+		Effect = { Type = "Burn", Damage = 2, Ticks = 2, Interval = 0.5 },
+		Look = { Shape = "Block", Size = Vector3.new(1.6, 0.8, 1.6), Color = Color3.fromRGB(240, 200, 90), Accent = Color3.fromRGB(255, 170, 30) },
+		ProjectileColor = Color3.fromRGB(240, 200, 90),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Takeout Box"] = {
+		Icon = "🥡",
+		Slot = "Secondary", Class = "LMG", Faction = "Chinese Takeout", Kind = "hitscan",
+		Price = 650,
+		Description = "A continuous stream of fried rice. Enormous magazine.",
+		Damage = 12, HeadshotMultiplier = 1.3, Cooldown = 0.06, Automatic = true,
+		Range = 220, Spread = 0.06, FalloffStart = 50, FalloffEnd = 150, FalloffMin = 0.65, MagSize = 100, ReloadTime = 4.2,
+		Look = { Shape = "Block", Size = Vector3.new(1.3, 1.5, 1.3), Color = Color3.fromRGB(245, 245, 240), Accent = Color3.fromRGB(200, 40, 40) },
+		ProjectileColor = Color3.fromRGB(250, 240, 200),
+		Sound = "rbxasset://sounds/paintball.wav",
+	},
+	["Giant Soda Cup"] = {
+		Icon = "🥤",
+		Slot = "Secondary", Class = "Rocket Launcher", Faction = "Burger Joint", Kind = "projectile",
+		Price = 500,
+		Description = "Pressurized soda blasts that send people flying. Holds 2.",
+		Damage = 95, Radius = 14, Knockback = 95, Cooldown = 0.9, Automatic = false,
+		Range = 300, Speed = 100, GravityScale = 0.15, Lifetime = 4, MagSize = 2, ReloadTime = 2.4,
+		Look = { Shape = "Cylinder", Size = Vector3.new(2.6, 1.3, 1.3), Color = Color3.fromRGB(230, 50, 50), Accent = Color3.fromRGB(255, 255, 255) },
+		ProjectileColor = Color3.fromRGB(110, 60, 40), ProjectileSize = 1.4, SplashColor = Color3.fromRGB(150, 90, 60),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Sub Sandwich"] = {
+		Icon = "🥪",
+		Slot = "Secondary", Class = "Rocket Launcher", Faction = "Bakery", Kind = "projectile",
+		Price = 600,
+		Description = "Launches an entire sandwich. A big, slow boom.",
+		Damage = 150, Radius = 11, Cooldown = 1, Automatic = false,
+		Range = 300, Speed = 75, GravityScale = 0.2, Lifetime = 4.5, MagSize = 1, ReloadTime = 2.4,
+		Look = { Shape = "Cylinder", Size = Vector3.new(3, 1.2, 1.2), Color = Color3.fromRGB(225, 175, 100), Accent = Color3.fromRGB(110, 190, 60) },
+		ProjectileColor = Color3.fromRGB(225, 175, 100), ProjectileSize = 1.8,
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Giant Smoothie"] = {
+		Icon = "🍓",
+		Slot = "Secondary", Class = "Rocket Launcher", Faction = "Ice Cream Parlor", Kind = "projectile",
+		Price = 650,
+		Description = "Big splashing fruit blasts that slow everyone caught in them.",
+		Damage = 100, Radius = 15, Cooldown = 1, Automatic = false,
+		Range = 300, Speed = 85, GravityScale = 0.25, Lifetime = 4, MagSize = 1, ReloadTime = 2.3,
+		Effect = { Type = "Slow", Amount = 0.5, Duration = 2.5 },
+		Look = { Shape = "Cylinder", Size = Vector3.new(2.4, 1.4, 1.4), Color = Color3.fromRGB(240, 90, 130), Accent = Color3.fromRGB(255, 255, 255) },
+		ProjectileColor = Color3.fromRGB(240, 90, 130), ProjectileSize = 1.6, SplashColor = Color3.fromRGB(255, 120, 160),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+	["Stuffed Calzone"] = {
+		Icon = "🥟",
+		Slot = "Secondary", Class = "Rocket Launcher", Faction = "Pizzeria", Kind = "projectile",
+		Price = 700,
+		Description = "Bursts into molten cheese that keeps burning.",
+		Damage = 120, Radius = 12, Cooldown = 1, Automatic = false,
+		Range = 300, Speed = 85, GravityScale = 0.15, Lifetime = 4, MagSize = 1, ReloadTime = 2.3,
+		Effect = { Type = "Burn", Damage = 6, Ticks = 5, Interval = 0.5 },
+		Look = { Shape = "Ball", Size = Vector3.new(1.6, 1, 2.4), Color = Color3.fromRGB(230, 170, 80), Accent = Color3.fromRGB(255, 220, 90) },
+		ProjectileColor = Color3.fromRGB(230, 170, 80), ProjectileSize = 1.6, SplashColor = Color3.fromRGB(255, 220, 90),
+		Sound = "rbxasset://sounds/Rocket shot.wav",
+	},
+
 	---------------------------------------------------------------- Melee
 	["Baguette"] = {
 		Icon = "🥖",
 		Slot = "Melee", Class = "Bat", Faction = "Bakery", Kind = "melee",
-		Price = 0,
+		Price = 0, -- starter: everyone has it
 		Description = "Bonk people up close and knock them back.",
 		Damage = 70, Cooldown = 0.6, Automatic = false, Range = 9, Knockback = 70,
 		Look = { Shape = "Block", Size = Vector3.new(0.7, 0.7, 5), Color = Color3.fromRGB(214, 160, 90), Accent = Color3.fromRGB(240, 210, 150) },
@@ -327,6 +650,12 @@ WeaponConfig.AimByClass = {
 	["Rocket Launcher"] = { Fov = 60, Spread = 1 },
 	["Pistol"] = { Fov = 64, Spread = 0.5 },
 	["Burst Pistol"] = { Fov = 64, Spread = 0.5 },
+	["Heavy Pistol"] = { Fov = 62, Spread = 0.5 },
+	["Hand Cannon"] = { Fov = 60, Spread = 0.5 },
+	["Machine Pistol"] = { Fov = 66, Spread = 0.6 },
+	["Auto Pistol"] = { Fov = 66, Spread = 0.6 },
+	["Sawed-Off Shotgun"] = { Fov = 70, Spread = 0.85 },
+	["Pocket Shotgun"] = { Fov = 70, Spread = 0.85 },
 }
 
 -- Final numbers for a weapon at a rarity (1 = Common), with the faction
@@ -407,6 +736,41 @@ function WeaponConfig.sortedNames(): { string }
 		return a < b
 	end)
 	return names
+end
+
+-- Which page of its slot a weapon is on (an index into WeaponConfig.Pages)
+function WeaponConfig.pageOf(weaponName: string): number
+	local weapon = WeaponConfig.Weapons[weaponName]
+	local pages = weapon and WeaponConfig.Pages[weapon.Slot]
+	if not pages then
+		return 1
+	end
+	for i, page in pages do
+		if #page.Classes == 0 or table.find(page.Classes, weapon.Class) then
+			return i
+		end
+	end
+	return 1
+end
+
+-- The weapons on one page of a slot, in store order (the starter first)
+function WeaponConfig.namesOnPage(slot: string, pageIndex: number): { string }
+	local names = {}
+	for _, name in WeaponConfig.sortedNames() do
+		if WeaponConfig.Weapons[name].Slot == slot and WeaponConfig.pageOf(name) == pageIndex then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+-- How a weapon is held and how big it's drawn: two-handed guns in the
+-- Secondary slot (LMGs, rocket launchers) are held like a Primary
+function WeaponConfig.holdSlot(stats): string
+	if stats.Slot == "Secondary" and not WeaponConfig.OneHanded[stats.Class or ""] then
+		return "Primary"
+	end
+	return stats.Slot
 end
 
 return WeaponConfig

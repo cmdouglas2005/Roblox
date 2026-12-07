@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponConfig)
 local StatusRules = require(game:GetService("ReplicatedStorage").Shared.StatusRules)
+local Perks = require(game:GetService("ReplicatedStorage").Shared.Perks)
 local CombatService = require(script.Parent.CombatService)
 local WeaponFactory = require(script.Parent.WeaponFactory)
 local BotOutfits = require(script.Parent.BotOutfits)
@@ -49,6 +50,7 @@ type BotInfo = {
 	Skill: number,
 	Team: string?, -- in team matches
 	Loadout: { { Name: string, Rarity: number } },
+	Perks: { string }, -- two random passive perks
 	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
 }
 
@@ -85,6 +87,17 @@ local function randomLoadout(): { { Name: string, Rarity: number } }
 		end
 	end
 	return loadout
+end
+
+-- Two different random perks
+local function randomPerks(): { string }
+	local names = Perks.sortedNames()
+	local picked = {}
+	for _ = 1, Perks.SlotCount do
+		local index = math.random(1, #names)
+		table.insert(picked, table.remove(names, index) :: string)
+	end
+	return picked
 end
 
 local function pick(list: { string }): string
@@ -315,7 +328,7 @@ local function think(model: Model, info: BotInfo)
 
 	while model.Parent and humanoid.Health > 0 and RoundService.isMatchActive() do
 		local now = os.clock()
-		humanoid.WalkSpeed = baseSpeed * StatusRules.speedMultiplier(model)
+		humanoid.WalkSpeed = baseSpeed * StatusRules.speedMultiplier(model) * ((model:GetAttribute("PerkSpeed") :: number?) or 1)
 		humanoid.PlatformStand = StatusRules.isSlipping(model)
 
 		-- Pick the closest target we can see (or just the closest one)
@@ -481,12 +494,13 @@ local function spawnBot(info: BotInfo)
 		stash:Destroy()
 	end)
 	-- Hotbar weapons wait in the stash; grenades are carried (thrown with CombatService.throw)
+	local perks = CombatService.applyPerks(model, info.Perks)
 	for _, item in info.Loadout do
 		local weapon = WeaponConfig.Weapons[item.Name]
 		if weapon and weapon.Slot == "Throwable" then
 			CombatService.giveThrowables(model, item.Name)
 		else
-			local tool = WeaponFactory.build(item.Name, item.Rarity)
+			local tool = WeaponFactory.build(item.Name, item.Rarity, perks)
 			if tool then
 				tool.Parent = stash
 			end
@@ -518,6 +532,7 @@ function BotService.fill(count: number)
 			Skill = randomSkill(),
 			Team = RoundService.pickTeam(name),
 			Loadout = randomLoadout(),
+			Perks = randomPerks(),
 			Outfit = nil,
 		}
 		botInfo[info.Name] = info

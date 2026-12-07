@@ -270,7 +270,7 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 
 	local look = WeaponLooks.get(tool.Name, stats.Look)
 	local model, offsets = WeaponLooks.build(tool.Name, true, stats.Look)
-	local size = viewScale(stats.Slot)
+	local size = viewScale(WeaponConfig.holdSlot(stats)) -- LMGs and rockets are drawn big, like a Primary
 	if model then
 		for part, offset in offsets do
 			shrink(part, size)
@@ -280,7 +280,7 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 		weaponModel = model
 	end
 	local _, nudge = tuning()
-	local baseHold = (look and look.Hold) or WeaponLooks.DefaultHold[stats.Slot] or CFrame.new(1.0, -1.1, -1.7)
+	local baseHold = (look and look.Hold) or WeaponLooks.DefaultHold[WeaponConfig.holdSlot(stats)] or CFrame.new(1.0, -1.1, -1.7)
 	hold = scaled(baseHold + nudge)
 	muzzle = if look and look.Muzzle then look.Muzzle * size else nil
 	support = if look and look.Support then look.Support * size else nil
@@ -503,7 +503,9 @@ local function reloadOffset(now: number): (CFrame, number)
 		reloadStart = nil
 		return CFrame.identity, 0
 	end
-	local p = (now - (reloadStart :: number)) / currentStats.ReloadTime
+	-- The tool's ReloadTime includes perks (Espresso Shot)
+	local reloadTime = (currentTool:GetAttribute("ReloadTime") :: number?) or currentStats.ReloadTime
+	local p = (now - (reloadStart :: number)) / reloadTime
 	local amount
 	if p < 0.2 then
 		amount = smooth(p / 0.2)

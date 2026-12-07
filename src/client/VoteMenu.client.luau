@@ -1,8 +1,10 @@
 -- VoteMenu: the pop-up menu in the lobby where you vote for the next map.
 -- Everyone gets one vote; clicking another map moves it. The game mode is
 -- picked at random each match (see GameConfig.Modes).
--- It opens by itself between matches. Close it with X (or V), and bring it
--- back with the VOTE button (or V).
+-- It opens by itself between matches. Keeping it open means you're ready:
+-- you go into the next match. Close it with X (or V) to stay in the lobby
+-- (you can join the match later with PLAY), and bring it back with the
+-- PLAY NEXT MATCH button (or V).
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -13,6 +15,7 @@ local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castVote = remotes:WaitForChild("CastVote") :: RemoteEvent
+local setReady = remotes:WaitForChild("SetReady") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -81,16 +84,16 @@ UiKit.text({
 	Position = UDim2.new(0, 10, 1, -8),
 	TextSize = 14,
 	TextTransparency = 0.3,
-	Text = "You get one vote: click another map to move it.   V: close or open   B: Store   L: Loadout",
+	Text = "Keep this open to play the next match. Close it (X or V) to stay in the lobby.   B: Store   L: Loadout",
 	Parent = panel,
 })
 
 -- Brings the menu back after you close it
 local openButton = UiKit.button({
-	Size = UDim2.fromOffset(150, 44),
+	Size = UDim2.fromOffset(250, 44),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -30),
-	Text = "VOTE (V)",
+	Text = "PLAY NEXT MATCH (V)",
 	TextSize = 22,
 	TextColor3 = Color3.fromRGB(40, 30, 20),
 	Visible = false,
@@ -201,20 +204,34 @@ local function refreshVisible()
 	end
 	panel.Visible = isVoting and not closedByPlayer
 	openButton.Visible = isVoting and closedByPlayer
-	timerLabel.Text = if isVoting then ("Starts in " .. (ReplicatedStorage:GetAttribute("TimeLeft") or 0)) else ""
+	local waiting = (ReplicatedStorage:GetAttribute("Message") or "") ~= ""
+	timerLabel.Text = if not isVoting then "" elseif waiting then "Starting soon" else ("Starts in " .. (ReplicatedStorage:GetAttribute("TimeLeft") or 0))
+end
+
+-- Tell the server whether we're playing the next match (menu open) or
+-- staying in the lobby (menu closed)
+local function sendReady()
+	if ReplicatedStorage:GetAttribute("RoundState") == "Intermission" then
+		setReady:FireServer(not closedByPlayer)
+	end
 end
 
 local function setClosed(closed: boolean)
 	if ReplicatedStorage:GetAttribute("RoundState") == "Intermission" then
 		closedByPlayer = closed
 		refreshVisible()
+		sendReady()
 	end
 end
 
 ReplicatedStorage:GetAttributeChangedSignal("VoteOptions"):Connect(buildOptions)
 ReplicatedStorage:GetAttributeChangedSignal("VoteCounts"):Connect(refreshCounts)
-ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(refreshVisible)
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
+	refreshVisible()
+	sendReady() -- the menu opens again for each new lobby
+end)
 ReplicatedStorage:GetAttributeChangedSignal("TimeLeft"):Connect(refreshVisible)
+ReplicatedStorage:GetAttributeChangedSignal("Message"):Connect(refreshVisible)
 
 closeButton.MouseButton1Click:Connect(function()
 	setClosed(true)
