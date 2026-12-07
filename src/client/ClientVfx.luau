@@ -15,6 +15,7 @@ local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local WeaponLooks = require(Shared:WaitForChild("WeaponLooks"))
 local WeaponUse = require(Shared:WaitForChild("WeaponUse"))
 local CameraFx = require(script.Parent:WaitForChild("CameraFx"))
+local Prefs = require(script.Parent:WaitForChild("Prefs"))
 
 local ClientVfx = {}
 
@@ -453,10 +454,11 @@ end)
 -- (closer to the camera) weapon.
 function ClientVfx.muzzleFlash(position: Vector3, color: Color3, scale: number?)
 	local s = scale or 1
+	local flashes = Prefs.flashScale() -- the Flashes setting dims it
 	local bright = color:Lerp(Color3.new(1, 1, 0.85), 0.55)
 	local ball = newPart(Vector3.new(0.7, 0.7, 0.7) * s, CFrame.new(position), bright)
 	ball.Shape = Enum.PartType.Ball
-	ball.Transparency = 0.1
+	ball.Transparency = 1 - 0.9 * flashes
 	tween(ball, 0.07, { Size = Vector3.new(1.3, 1.3, 1.3) * s, Transparency = 1 })
 	Debris:AddItem(ball, 0.08)
 	for i = 1, 2 do
@@ -472,7 +474,7 @@ function ClientVfx.muzzleFlash(position: Vector3, color: Color3, scale: number?)
 	local light = Instance.new("PointLight")
 	light.Color = bright
 	light.Range = 10
-	light.Brightness = 3
+	light.Brightness = 3 * flashes
 	light.Parent = ball
 end
 
@@ -578,9 +580,10 @@ end)
 
 function ClientVfx.explosion(position: Vector3, radius: number, color: Color3, splashColor: Color3?)
 	local splash = splashColor or color
+	local flashes = Prefs.flashScale() -- the Flashes setting dims the bright core
 	local core = newPart(Vector3.one * 2, CFrame.new(position), Color3.fromRGB(255, 250, 220))
 	core.Shape = Enum.PartType.Ball
-	core.Transparency = 0.05
+	core.Transparency = 1 - 0.95 * flashes
 	tween(core, 0.14, { Size = Vector3.one * radius * 0.9, Transparency = 1 })
 	Debris:AddItem(core, 0.16)
 
@@ -599,7 +602,7 @@ function ClientVfx.explosion(position: Vector3, radius: number, color: Color3, s
 	local light = Instance.new("PointLight")
 	light.Color = splash
 	light.Range = math.min(radius * 2.5, 60)
-	light.Brightness = 5
+	light.Brightness = 5 * flashes
 	light.Parent = ball
 	tween(light, 0.3, { Brightness = 0 })
 

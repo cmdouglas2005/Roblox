@@ -62,11 +62,21 @@ Crosshairs.Colors = {
 	{ Name = "Red", Color = Color3.fromRGB(255, 70, 70) },
 }
 
--- Settings players can change, with their allowed values and defaults
+-- Every setting players can change in the Settings menu (the crosshair
+-- ones and the comfort ones), with their allowed values and defaults.
+-- They're saved with the player's data (server/DataService).
 Crosshairs.Settings = {
 	Crosshair = { Default = "Weapon", Valid = {} :: { [string]: boolean } },
 	CrosshairColor = { Default = "White", Valid = {} :: { [string]: boolean } },
+	-- Explosions shaking the screen, and the zoom punch when you dash or slide
+	ScreenShake = { Default = "Full", Valid = { Full = true, Low = true, Off = true } :: { [string]: boolean } },
+	-- Bright flashes: explosions, muzzle flashes and the red edges when you're hit
+	Flashes = { Default = "Full", Valid = { Full = true, Reduced = true } :: { [string]: boolean } },
 }
+
+-- The order the comfort choices show up in Settings
+Crosshairs.ShakeChoices = { "Full", "Low", "Off" }
+Crosshairs.FlashChoices = { "Full", "Reduced" }
 for _, choice in Crosshairs.Choices do
 	Crosshairs.Settings.Crosshair.Valid[choice] = true
 end

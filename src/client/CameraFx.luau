@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
+local Prefs = require(script.Parent:WaitForChild("Prefs"))
 local Spring = require(script.Parent:WaitForChild("Spring"))
 
 local CameraFx = {}
@@ -26,14 +27,16 @@ function CameraFx.kick(upDegrees: number, sideDegrees: number?)
 	rollSpring:kick(Vector3.new(math.rad((math.random() - 0.5) * upDegrees * 0.6), 0, 0))
 end
 
--- Shake the screen (0.01 = small, 0.05 = big explosion right next to you)
+-- Shake the screen (0.01 = small, 0.05 = big explosion right next to you).
+-- The Screen shake setting turns it down or off.
 function CameraFx.shake(amount: number)
-	shakeAmount = math.max(shakeAmount, amount)
+	shakeAmount = math.max(shakeAmount, amount * Prefs.shakeScale())
 end
 
 -- Widen the view for a moment (degrees). Dashes, slides, double jumps.
+-- Also follows the Screen shake setting.
 function CameraFx.fovPunch(degrees: number)
-	fovSpring:kick(Vector3.new(degrees, 0, 0))
+	fovSpring:kick(Vector3.new(degrees * Prefs.shakeScale(), 0, 0))
 end
 
 -- A little dip when you land

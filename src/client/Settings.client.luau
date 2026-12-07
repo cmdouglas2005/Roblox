@@ -1,7 +1,10 @@
--- Settings: pick your crosshair style and color. Open it with the SETTINGS
--- button in the lobby. Your choices are saved (DataService) and show up as
--- player attributes Setting_Crosshair and Setting_CrosshairColor, which the
--- crosshair (Crosshair.client.luau) reads.
+-- Settings: open it with the SETTINGS button in the lobby. Three pages:
+--   CROSSHAIR  your crosshair style and color
+--   COMFORT    screen shake (Full, Low, Off) and flashes (Full, Reduced)
+--   CONTROLS   every key in the game
+-- Your choices are saved (DataService) and show up as player attributes
+-- like Setting_Crosshair, which the crosshair (Crosshair.client.luau) and
+-- the effects (Prefs.luau) read.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,7 +36,7 @@ local openButton = UiKit.button({
 })
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(600, 420),
+	Size = UDim2.fromOffset(600, 462),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Visible = false,
@@ -62,14 +65,57 @@ local closeButton = UiKit.button({
 	Parent = panel,
 })
 
-local function heading(text: string, y: number)
+local panelScale = Instance.new("UIScale") -- shrinks it on small screens
+panelScale.Parent = panel
+
+-- Pages, with a tab for each along the top
+local PAGE_NAMES = { "CROSSHAIR", "COMFORT", "CONTROLS" }
+local pages: { [string]: Frame } = {}
+local tabs: { [string]: { Button: TextButton, Stroke: UIStroke } } = {}
+local currentPage = "CROSSHAIR"
+for i, name in PAGE_NAMES do
+	pages[name] = UiKit.frame({
+		Size = UDim2.fromOffset(568, 352),
+		Position = UDim2.fromOffset(16, 100),
+		BackgroundTransparency = 1,
+		Visible = name == currentPage,
+		Parent = panel,
+	})
+	local tab = UiKit.button({
+		Size = UDim2.fromOffset(150, 34),
+		Position = UDim2.fromOffset(16 + (i - 1) * 158, 56),
+		BackgroundColor3 = UiKit.Card,
+		Text = name,
+		TextSize = 17,
+		Parent = panel,
+	})
+	tabs[name] = { Button = tab, Stroke = UiKit.stroke(tab, Color3.fromRGB(80, 70, 90), 2) }
+end
+local function showPage(name: string)
+	currentPage = name
+	for pageName, page in pages do
+		page.Visible = pageName == name
+		local tab = tabs[pageName]
+		tab.Stroke.Color = if pageName == name then UiKit.Accent else Color3.fromRGB(80, 70, 90)
+		tab.Stroke.Thickness = if pageName == name then 3 else 2
+		tab.Button.TextColor3 = if pageName == name then UiKit.Accent else Color3.new(1, 1, 1)
+	end
+end
+for name, tab in tabs do
+	tab.Button.MouseButton1Click:Connect(function()
+		showPage(name)
+	end)
+end
+showPage(currentPage)
+
+local function heading(parent: GuiObject, text: string, y: number)
 	UiKit.text({
-		Size = UDim2.fromOffset(360, 26),
-		Position = UDim2.fromOffset(16, y),
+		Size = UDim2.fromOffset(400, 26),
+		Position = UDim2.fromOffset(0, y),
 		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
-		Parent = panel,
+		Parent = parent,
 	})
 end
 
@@ -93,12 +139,13 @@ end
 
 ---------------------------------------------------------------- Crosshair styles
 
-heading("CROSSHAIR", 58)
+local crosshairPage = pages.CROSSHAIR
+heading(crosshairPage, "STYLE", 0)
 local styleRow = UiKit.frame({
 	Size = UDim2.fromOffset(568, 104),
-	Position = UDim2.fromOffset(16, 88),
+	Position = UDim2.fromOffset(0, 30),
 	BackgroundTransparency = 1,
-	Parent = panel,
+	Parent = crosshairPage,
 })
 local styleLayout = Instance.new("UIListLayout")
 styleLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -144,12 +191,12 @@ end
 
 ---------------------------------------------------------------- Colors
 
-heading("COLOR", 204)
+heading(crosshairPage, "COLOR", 146)
 local colorRow = UiKit.frame({
 	Size = UDim2.fromOffset(568, 48),
-	Position = UDim2.fromOffset(16, 234),
+	Position = UDim2.fromOffset(0, 176),
 	BackgroundTransparency = 1,
-	Parent = panel,
+	Parent = crosshairPage,
 })
 local colorLayout = Instance.new("UIListLayout")
 colorLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -177,8 +224,8 @@ end
 
 ---------------------------------------------------------------- Big preview
 
-heading("PREVIEW", 294)
-local bigBox = previewBox(panel, UDim2.fromOffset(568, 84), UDim2.fromOffset(16, 322))
+heading(crosshairPage, "PREVIEW", 236)
+local bigBox = previewBox(crosshairPage, UDim2.fromOffset(568, 84), UDim2.fromOffset(0, 264))
 local examples: { { Label: string, Class: string, Widget: CrosshairWidget.Widget } } = {}
 for i, example in { { "Rifle", "Assault Rifle" }, { "Shotgun", "Shotgun" }, { "Pistol", "Pistol" }, { "Rocket", "Rocket Launcher" } } do
 	local slot = UiKit.frame({
@@ -203,6 +250,91 @@ for i, example in { { "Rifle", "Assault Rifle" }, { "Shotgun", "Shotgun" }, { "P
 	table.insert(examples, { Label = example[1], Class = example[2], Widget = CrosshairWidget.new(holder) })
 end
 
+---------------------------------------------------------------- Comfort: screen shake and flashes
+
+local comfortPage = pages.COMFORT
+type Option = { Button: TextButton, Stroke: UIStroke, Key: string, Value: string }
+local options: { Option } = {}
+
+local function optionRow(key: string, title: string, about: string, choices: { string }, y: number)
+	heading(comfortPage, title, y)
+	UiKit.text({
+		Size = UDim2.fromOffset(568, 20),
+		Position = UDim2.fromOffset(0, y + 26),
+		TextSize = 15,
+		TextTransparency = 0.25,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = about,
+		Parent = comfortPage,
+	})
+	for i, value in choices do
+		local button = UiKit.button({
+			Size = UDim2.fromOffset(130, 44),
+			Position = UDim2.fromOffset((i - 1) * 140, y + 54),
+			BackgroundColor3 = UiKit.Card,
+			Text = string.upper(value),
+			TextSize = 18,
+			Parent = comfortPage,
+		})
+		local stroke = UiKit.stroke(button, Color3.fromRGB(80, 70, 90), 2)
+		button.MouseButton1Click:Connect(function()
+			changeSetting:FireServer(key, value)
+		end)
+		table.insert(options, { Button = button, Stroke = stroke, Key = key, Value = value })
+	end
+end
+optionRow("ScreenShake", "SCREEN SHAKE", "Explosions shaking the screen, and the zoom punch when you dash or slide", Crosshairs.ShakeChoices, 0)
+optionRow("Flashes", "FLASHES", "Explosions, muzzle flashes, and the red edges when you get hit", Crosshairs.FlashChoices, 124)
+
+---------------------------------------------------------------- Controls: every key
+
+local controlsPage = pages.CONTROLS
+local CONTROLS = {
+	{ "Click", "Fire" },
+	{ "Right-click", "Aim down sights" },
+	{ "R", "Reload" },
+	{ "1, 2, 3 or scroll", "Switch weapons" },
+	{ "F", "Quick melee" },
+	{ "Q, E, X", "Your three abilities" },
+	{ "H", "Sugar packet (heal)" },
+	{ "C or Ctrl", "Tap: crouch (slide when running). Hold: lie down" },
+	{ "Space", "Jump (in the air: double jump, with Jumping Beans)" },
+	{ "Shift", "Dash (with the Hot Sauce perk)" },
+	{ "Tab (hold)", "Scoreboard" },
+	{ "B / L", "Store / Loadout (in the lobby)" },
+	{ "V / P", "Vote menu / Play (in the lobby)" },
+	{ "E (lobby)", "Restaurants open the Store, lockers the Loadout" },
+}
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 3)
+list.SortOrder = Enum.SortOrder.LayoutOrder
+list.Parent = controlsPage
+for order, row in CONTROLS do
+	local line = UiKit.frame({
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = controlsPage,
+	})
+	UiKit.text({
+		Size = UDim2.fromOffset(170, 22),
+		TextSize = 17,
+		TextColor3 = UiKit.Accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = row[1],
+		Parent = line,
+	})
+	UiKit.text({
+		Size = UDim2.new(1, -176, 1, 0),
+		Position = UDim2.fromOffset(176, 0),
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = row[2],
+		Parent = line,
+	})
+end
+
 local function refresh()
 	local style = current("Crosshair")
 	local colorName = current("CrosshairColor")
@@ -224,6 +356,12 @@ local function refresh()
 		local stats = { Kind = "hitscan", Class = example.Class }
 		example.Widget.draw(Crosshairs.styleFor(stats, style), color, 9, false)
 	end
+	for _, option in options do
+		local selected = current(option.Key) == option.Value
+		option.Stroke.Color = if selected then UiKit.Accent else Color3.fromRGB(80, 70, 90)
+		option.Stroke.Thickness = if selected then 4 else 2
+		option.Button.TextColor3 = if selected then UiKit.Accent else Color3.new(1, 1, 1)
+	end
 end
 
 ---------------------------------------------------------------- Opening and closing
@@ -236,6 +374,10 @@ local function setOpen(open: boolean)
 	panel.Visible = open and inLobby()
 	if panel.Visible then
 		refresh()
+		local camera = workspace.CurrentCamera
+		if camera then
+			panelScale.Scale = math.clamp((camera.ViewportSize.Y - 30) / panel.Size.Y.Offset, 0.5, 1)
+		end
 	end
 end
 
@@ -255,6 +397,7 @@ end)
 closeButton.MouseButton1Click:Connect(function()
 	setOpen(false)
 end)
-player:GetAttributeChangedSignal("Setting_Crosshair"):Connect(refresh)
-player:GetAttributeChangedSignal("Setting_CrosshairColor"):Connect(refresh)
+for key in Crosshairs.Settings do
+	player:GetAttributeChangedSignal("Setting_" .. key):Connect(refresh)
+end
 refresh()

@@ -13,7 +13,6 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
@@ -22,6 +21,7 @@ local Perks = require(Shared:WaitForChild("Perks"))
 local Medals = require(Shared:WaitForChild("Medals"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
+local Prefs = require(script.Parent:WaitForChild("Prefs"))
 local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -497,7 +497,8 @@ local INDICATOR_TIME = 1.3
 
 damaged.OnClientEvent:Connect(function(source: any, amount: any)
 	local hit = if typeof(amount) == "number" then amount else 20
-	damageFlash = math.max(damageFlash, math.clamp(hit / 50, 0.35, 0.9))
+	-- The Flashes setting (Reduced) keeps the red edges softer
+	damageFlash = math.max(damageFlash, math.clamp(hit / 50, 0.35, 0.9) * (0.4 + 0.6 * Prefs.flashScale()))
 	local camera = workspace.CurrentCamera
 	if typeof(source) ~= "Vector3" or not camera or (camera.CFrame.Position - source).Magnitude < 3 then
 		return
@@ -904,10 +905,10 @@ local ammoLabel = label({
 })
 
 -- Controls help (left side): the list shows for a few seconds after you
--- join, then fades away. X closes it, and K shows or hides it any time.
+-- join, then fades away (or click its X). Every key is listed in the lobby
+-- under SETTINGS > CONTROLS.
 local HELP_SECONDS = 12
 local helpUntil = os.clock() + HELP_SECONDS
-local helpPinned = false -- opened with K: stays until closed
 local helpPanel = Instance.new("CanvasGroup")
 helpPanel.Size = UDim2.fromOffset(590, 96)
 helpPanel.AnchorPoint = Vector2.new(0, 0.5)
@@ -924,9 +925,9 @@ label({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTransparency = 0.1,
 	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons   F: quick melee\n"
-		.. "E: ability (grenade or trap)   H: sugar heal   Perks: Shift dash, Space in air double jump\n"
+		.. "Q, E, X: abilities   H: sugar heal   Tab: scoreboard   Perks: Shift dash, double jump\n"
 		.. "C/Ctrl: tap to crouch (slide when running), hold to lie down\n"
-		.. "Lobby: B store, L loadout, V vote, P play          K: show or hide this list",
+		.. "Lobby: B store, L loadout, V vote, P play.   All the keys: SETTINGS > CONTROLS",
 	Parent = helpPanel,
 })
 local helpClose = Instance.new("TextButton")
@@ -942,19 +943,8 @@ helpClose.TextColor3 = WHITE
 helpClose.Parent = helpPanel
 corner(helpClose, UDim.new(0, 8))
 
-local function hideHelp()
-	helpPinned = false
+helpClose.MouseButton1Click:Connect(function()
 	helpUntil = 0
-end
-helpClose.MouseButton1Click:Connect(hideHelp)
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == Enum.KeyCode.K then
-		if helpPinned or os.clock() < helpUntil then
-			hideHelp()
-		else
-			helpPinned = true
-		end
-	end
 end)
 
 ---------------------------------------------------------------- Every frame
@@ -996,6 +986,7 @@ local function updateFrame(dt: number)
 	damageFlash = math.max(0, damageFlash - dt * 1.4)
 	local edgeAlpha = damageFlash
 	local edgeColor = RED
+	local calm = Prefs.flashScale() < 1 -- Flashes: Reduced means no pulsing edges
 	local statusText, statusColor = "", WHITE
 	if character and alive then
 		for _, status in STATUSES do
@@ -1008,14 +999,14 @@ local function updateFrame(dt: number)
 		local healing = (character:GetAttribute("SugarHealUntil") or 0) > serverNow
 		if statusText ~= "" and damageFlash < 0.25 then
 			edgeColor = statusColor
-			edgeAlpha = math.max(edgeAlpha, 0.3 + 0.08 * math.sin(now * 8))
+			edgeAlpha = math.max(edgeAlpha, 0.3 + (if calm then 0 else 0.08 * math.sin(now * 8)))
 		elseif healing and damageFlash < 0.2 then
 			edgeColor = SUGAR_PINK
 			edgeAlpha = math.max(edgeAlpha, 0.18)
 			statusText, statusColor = "SUGAR RUSH: HEALING", SUGAR_PINK
 		end
 		if humanoid and humanoid.Health / humanoid.MaxHealth < 0.3 then
-			edgeAlpha = math.max(edgeAlpha, 0.3 + 0.12 * math.sin(now * 6))
+			edgeAlpha = math.max(edgeAlpha, 0.3 + (if calm then 0 else 0.12 * math.sin(now * 6)))
 		end
 	end
 	for _, edge in edges do
@@ -1060,7 +1051,7 @@ local function updateFrame(dt: number)
 	local inLobby = ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
 	sugarBox.Visible = alive and not inLobby
 	-- Controls list: fades out over its last second
-	local helpLeft = if helpPinned then math.huge else helpUntil - now
+	local helpLeft = helpUntil - now
 	helpPanel.Visible = helpLeft > 0
 	helpPanel.GroupTransparency = if helpLeft < 1 then 1 - math.max(helpLeft, 0) else 0
 

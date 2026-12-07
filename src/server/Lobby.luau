@@ -1103,7 +1103,7 @@ function Lobby.build()
 	-- What to press, on a banner hanging between the spawn and the fountain
 	local banner = box(model, "HelpBanner", V(46, 5.5, 0.4), CFrame.new(0, FLOOR_Y + 23, 36), SIGN_BACK)
 	neonText(banner, Enum.NormalId.Back, "V: VOTE    B: STORE    L: LOADOUT", NEON_YELLOW, Enum.Font.FredokaOne)
-	neonText(banner, Enum.NormalId.Front, "PRESS K FOR ALL THE CONTROLS", NEON_CYAN, Enum.Font.FredokaOne)
+	neonText(banner, Enum.NormalId.Front, "ALL THE KEYS: SETTINGS > CONTROLS", NEON_CYAN, Enum.Font.FredokaOne)
 	neonFrame(model, CFrame.new(0, FLOOR_Y + 23, 36.25), 46.6, 6.1, NEON_PINK)
 	neonFrame(model, CFrame.new(0, FLOOR_Y + 23, 35.75), 46.6, 6.1, NEON_PINK)
 	for side = -1, 1, 2 do
