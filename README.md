@@ -75,7 +75,7 @@ it to lie down), and a Dash button shows up if you have the Hot Sauce perk.
 | Hold Tab | Scoreboard: everyone's level, kills, deaths, assists and ping |
 | B | Store (in the lobby) |
 | L | Loadout: pick your weapons, your abilities and your perks (in the lobby) |
-| 1-5 (Loadout open, or on the "You got eaten" screen) | Switch loadout presets |
+| 1-5 (Loadout open, in the lobby) | Switch loadout presets |
 | V | Hide or show the vote menu (lobby). Hidden means you stay in the lobby |
 | P | Play: jump into the match from the lobby |
 | E (in the lobby) | Open the Store or your Loadout when you stand at a restaurant counter or the lockers |
@@ -144,9 +144,9 @@ the one you're using is lit up, and whatever you equip goes into it. Point at
 a preset to see what's in it. The pencil (✏️) renames the one you're using
 (up to 16 letters, checked by Roblox's chat filter; leave it empty to put the
 number back). Everyone starts with 5 copies of the loadout they had, called
-Loadout 1 to Loadout 5. Presets save with your coins and weapons. You can also
-pick your next preset when you get eaten (see below); changing what's in a
-preset only works in the lobby.
+Loadout 1 to Loadout 5. Presets save with your coins and weapons. Like the
+rest of the Loadout, presets only switch in the lobby: between matches, or
+press **BACK TO LOBBY** when you get eaten, switch, then **PLAY**.
 
 Weapons are sorted into pages, and every page has a free starter:
 
@@ -321,8 +321,7 @@ it lists everyone by level.
 they had left, and the camera follows them over their shoulder until you're
 back in 3 seconds. If they get eaten too, it moves on to someone else. Or press
 **BACK TO LOBBY** to go shopping or change your loadout, then press **PLAY**
-(or **P**) to jump back into the match. Your loadout presets are along the
-bottom of that screen: click one (or press **1-5**) to come back with it.
+(or **P**) to jump back into the match.
 
 **Watching from the lobby:** while a match is on, press **WATCH** (next to
 PLAY) in the lobby to follow the fighters over their shoulder. It starts
@@ -337,7 +336,7 @@ Without that, everything still works but resets when you stop.
 
 All the numbers are in plain files you can edit:
 
-- `src/shared/GameConfig.luau`: match length, kills to win, health (`MaxHealth`), how fast health comes back (`RegenDelay`, `RegenPerSecond`), a single `DamageMultiplier` that makes every weapon stronger or weaker, coin rewards, bot count and skill, movement speeds (including crouch and lying down), the sugar packet (`Sugar`), the field of view, and loadout presets (`LoadoutPresets`: how many, how long a name can be, and `SwitchWhenEaten`, set it to `false` to only allow switching in the lobby).
+- `src/shared/GameConfig.luau`: match length, kills to win, health (`MaxHealth`), how fast health comes back (`RegenDelay`, `RegenPerSecond`), a single `DamageMultiplier` that makes every weapon stronger or weaker, coin rewards, bot count and skill, movement speeds (including crouch and lying down), the sugar packet (`Sugar`), the field of view, and loadout presets (`LoadoutPresets`: how many, how long a name can be, and `SwitchWhenEaten`: `true` also lets you pick your next preset on the "You got eaten" screen; it's `false`, so presets switch in the lobby only).
 - `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, damage falloff, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
 - `src/shared/WeaponLooks.luau`: what each food weapon looks like (built from simple shapes) and where it sits on your screen in first person (`Hold`).
 - `src/client/Viewmodel.luau`: how big weapons look in your hands (`VIEW_SIZE`). To try sizes while play-testing, type this in Studio's command bar (View > Command Bar): `game.Players:GetPlayers()[1]:SetAttribute("ViewSize", 1.2)` (20% bigger; 0.8 = smaller), or move it with `game.Players:GetPlayers()[1]:SetAttribute("ViewOffset", Vector3.new(0, 0.1, 0))` (right, up, back).

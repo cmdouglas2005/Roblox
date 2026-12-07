@@ -58,10 +58,11 @@ local GameConfig = {
 	LoadoutPresets = {
 		Count = 5, -- how many each player has (the menus have room for 5, on keys 1-5)
 		NameLength = 16, -- longest name (letters)
+		-- false: you switch presets in the lobby only (Christopher's pick).
 		-- true: you can also pick your next preset on the "You got eaten"
 		-- screen during a match (keys 1-5). Changing what's IN a preset
-		-- still only works in the lobby.
-		SwitchWhenEaten = true,
+		-- always only works in the lobby.
+		SwitchWhenEaten = false,
 	},
 
 	SodaHeal = 35, -- health from a soda pickup

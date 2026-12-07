@@ -2,8 +2,10 @@
 -- much health they have left), and the camera follows them until you
 -- respawn. BACK TO LOBBY takes you to the lobby instead, where the Store (B)
 -- and Loadout (L) work. While a match is on, PLAY (or the P key) in the
--- lobby puts you back in the fight. Your loadout presets are along the
--- bottom: click one (or press 1-5) to come back with it.
+-- lobby puts you back in the fight. If GameConfig.LoadoutPresets
+-- .SwitchWhenEaten is on, your loadout presets are along the bottom: click
+-- one (or press 1-5) to come back with it. (It's off: presets switch in the
+-- lobby only.)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

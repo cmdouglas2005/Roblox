@@ -302,7 +302,7 @@ local CONTROLS = {
 	{ "Shift", "Dash (with the Hot Sauce perk)" },
 	{ "Tab (hold)", "Scoreboard" },
 	{ "B / L", "Store / Loadout (in the lobby)" },
-	{ "1-5", "Loadout presets (in the Loadout, or when eaten)" },
+	{ "1-5", "Switch loadout presets (Loadout open, in the lobby)" },
 	{ "V / P", "Vote menu / Play (in the lobby)" },
 	{ "E (lobby)", "Restaurants open the Store, lockers the Loadout" },
 }
