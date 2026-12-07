@@ -291,7 +291,7 @@ end
 
 -- Primary, Secondary and Melee go in the hotbar (keys 1-3), and you start
 -- with the Primary in your hands. The ability (a grenade or trap) isn't in
--- the hotbar: it's thrown with G. Perks switch on here too.
+-- the hotbar: it's thrown with E. Perks switch on here too.
 local function giveLoadout(player: Player, character: Model)
 	local backpack = player:WaitForChild("Backpack")
 	local primary: Tool? = nil

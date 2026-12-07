@@ -37,9 +37,9 @@ Soda cups on some tables and counters give you health back.
 
 | Key | Move |
 | --- | --- |
-| Tap C or Ctrl | Crouch: down on one knee, smaller and harder to hit, but slower. Tap again to stand up |
+| Tap C or Ctrl | Crouch: you take a knee when you stop (one foot forward, the other knee on the floor) and walk low when you move. Smaller and harder to hit, but slower. Tap again to stand up |
 | Tap C or Ctrl while running | **Slide**: feet first along the floor with a burst of speed that slows down. Keep holding to stay crouched at the end |
-| Hold C or Ctrl | Lie down (prone): very low to the ground, crawl slowly. Tap C or Ctrl, or press Space, to get up |
+| Hold C or Ctrl | Lie down (prone): flat on your stomach, up on your elbows with your weapon out in front. Walk to army-crawl slowly (your elbows and knees take turns). Tap C or Ctrl, or press Space, to get up |
 | Space | Jump (also gets you up, or jumps you out of a slide and keeps the speed) |
 | Shift | Dash where you're moving, works in the air (**Hot Sauce** perk only) |
 | Space in the air | Double jump (**Jumping Beans** perk only) |
@@ -58,7 +58,7 @@ it to lie down), and a Dash button shows up if you have the Hot Sauce perk.
 | 1-3, mouse scroll wheel, or click a picture | Switch weapons (Primary, Secondary, Melee) |
 | R | Reload |
 | F | Quick melee: swing your melee weapon without switching to it, then you're straight back on your gun |
-| G | Use your ability: throw your grenade or drop your trap. Then it recharges |
+| E | Use your ability: throw your grenade or drop your trap. Then it recharges |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
 | B | Store (in the lobby) |
 | L | Loadout: pick your weapons, your ability and your perks (in the lobby) |
@@ -91,7 +91,7 @@ picture of each of your three weapons, a Primary, a Secondary and a Melee
 (the one in your hands is raised and outlined in its rarity color). You spawn
 with the Primary in your hands.
 
-**Abilities (G):** grenades and traps are free abilities. Pick one in your
+**Abilities (E):** grenades and traps are free abilities. Pick one in your
 **Loadout** (press **L** or click LOADOUT in the lobby). Press **G** to use
 it, then it recharges: the box next to the sugar packet shows a picture of it
 and drains while it recharges (Meatball 12 s, Banana Peel 14 s, Slushie 15 s,
@@ -144,7 +144,7 @@ all the time (bots get two random ones):
 | 🧀 Extra Cheese | +25 max health |
 | ☕ Espresso Shot | Reload 25% faster |
 | 🍟 Fast Food | Run 8% faster |
-| 🍽️ Second Helping | Ability (G) recharges 30% faster |
+| 🍽️ Second Helping | Ability (E) recharges 30% faster |
 | 🍭 Sugar Rush | Sugar packet (H) recharges 35% faster |
 | 🥡 Leftovers | 40 health back for every kill |
 | ♨️ Hot Plate | Health starts coming back after 2.5 seconds instead of 5 |

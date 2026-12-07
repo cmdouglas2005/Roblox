@@ -3,7 +3,7 @@
 --   MaxHealth   extra health
 --   Reload      reload time multiplier (0.75 = 25% faster)
 --   Speed       walk speed multiplier
---   Ability     ability (G) recharge time multiplier
+--   Ability     ability (E) recharge time multiplier
 --   Sugar       sugar packet (H) recharge time multiplier
 --   KillHeal    health you get back for each kill
 --   RegenDelay  seconds before health starts coming back (normally 5)
@@ -21,7 +21,7 @@ Perks.List = {
 	["Extra Cheese"] = { Icon = "🧀", Order = 1, Description = "+25 max health.", MaxHealth = 25 },
 	["Espresso Shot"] = { Icon = "☕", Order = 2, Description = "Reload 25% faster.", Reload = 0.75 },
 	["Fast Food"] = { Icon = "🍟", Order = 3, Description = "Run 8% faster.", Speed = 1.08 },
-	["Second Helping"] = { Icon = "🍽️", Order = 4, Description = "Your ability (G) recharges 30% faster.", Ability = 0.7 },
+	["Second Helping"] = { Icon = "🍽️", Order = 4, Description = "Your ability (E) recharges 30% faster.", Ability = 0.7 },
 	["Sugar Rush"] = { Icon = "🍭", Order = 5, Description = "Your sugar packet (H) recharges 35% faster.", Sugar = 0.65 },
 	["Leftovers"] = { Icon = "🥡", Order = 6, Description = "Get 40 health back for every kill.", KillHeal = 40 },
 	["Hot Plate"] = { Icon = "♨️", Order = 7, Description = "Health starts coming back after 2.5 seconds instead of 5.", RegenDelay = 2.5 },

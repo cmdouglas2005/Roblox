@@ -1,5 +1,5 @@
 -- Loadout: pick what you take into a match: a Primary, a Secondary, a
--- Melee weapon, an Ability (a grenade or trap you use with G, which
+-- Melee weapon, an Ability (a grenade or trap you use with E, which
 -- recharges) and 2 Perks (passive bonuses, like double jump or faster
 -- reloads). Open it with the Loadout button or the L key in the lobby
 -- (between matches, or after going back to the lobby when you're eaten).
@@ -189,7 +189,7 @@ for order, slot in SLOTS do
 	else
 		view = picture(button, UDim2.fromOffset(80, 60), UDim2.fromOffset(6, 5))
 	end
-	local title = if number then "PERK " .. number elseif slot == "Throwable" then "ABILITY (G)" else string.upper(WeaponConfig.SlotNames[slot] or slot)
+	local title = if number then "PERK " .. number elseif slot == "Throwable" then "ABILITY (E)" else string.upper(WeaponConfig.SlotNames[slot] or slot)
 	UiKit.text({
 		Size = UDim2.fromOffset(152, 22),
 		Position = UDim2.fromOffset(92, 8),

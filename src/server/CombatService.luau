@@ -12,7 +12,7 @@
 -- same random spread, and the shots you see are the shots that count.
 --
 -- Grenades and traps are abilities, not in the hotbar: each character has
--- one (attribute ThrowableName) and throws it with G (CombatService.throw).
+-- one (attribute ThrowableName) and throws it with E (CombatService.throw).
 -- Then it recharges: attribute AbilityReadyAt is the server time
 -- (workspace:GetServerTimeNow()) when it can be thrown again.
 --

@@ -3,7 +3,7 @@
 -- It uses the same model as the weapon itself (shared/WeaponLooks), and
 -- moves it every frame with springs: it sways when you turn, bobs when you
 -- run, kicks when you shoot, tips down when you reload, swings for melee,
--- tilts when you slide and pulls back from walls. When you press G, your
+-- tilts when you slide and pulls back from walls. When you press E, your
 -- left hand brings up the grenade and throws it while the weapon dips.
 -- Hold right-click to aim down sights: the weapon comes up to the middle of
 -- the screen. The real weapon in your character's hand is hidden on your
@@ -23,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local WeaponLooks = require(Shared:WaitForChild("WeaponLooks"))
+local Stances = require(Shared:WaitForChild("Stances"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local Spring = require(script.Parent:WaitForChild("Spring"))
 
@@ -183,13 +184,15 @@ local aimSpring = Spring.new(18, 1) -- X: 1 = aiming down sights
 local lastCamera: CFrame? = nil
 local bobClock = 0
 local bobAmount = 0
+local crawlClock = 0
+local crawlAmount = 0
 local wasGrounded = true
 local lastFallSpeed = 0
 local reloadStart: number? = nil
 local hiddenUntil = 0
 local action: { Kind: string, Start: number, Length: number, Released: boolean? }? = nil
 
--- A throw with G: the food in your left hand, and when it leaves your hand
+-- A throw with E: the food in your left hand, and when it leaves your hand
 type Throw = { Start: number, Length: number, Release: number, Underhand: boolean, Model: Model, Pieces: { Piece } }
 local throwing: Throw? = nil
 
@@ -600,13 +603,23 @@ local function update(dt: number)
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
-	local moving = if grounded and FpsState.stance ~= "Slide" then math.clamp(speed / GameConfig.Movement.WalkSpeed, 0, 1.2) else 0
+	local lyingDown = FpsState.stance == "Prone"
+	local moving = if grounded and FpsState.stance ~= "Slide" and not lyingDown
+		then math.clamp(speed / GameConfig.Movement.WalkSpeed, 0, 1.2)
+		else 0
 	moving *= steady
 	bobAmount += (moving - bobAmount) * (1 - math.exp(-dt * 10))
 	bobClock += dt * (5 + speed * 0.38)
-	local bobX = math.sin(bobClock) * 0.06 * bobAmount
-	local bobY = -math.abs(math.cos(bobClock)) * 0.05 * bobAmount + math.sin(now * 1.6) * 0.012
-	local bobRoll = math.sin(bobClock) * 0.025 * bobAmount
+	-- Crawling while lying down: the weapon rocks side to side and dips
+	-- with each pull of an arm (in step with your body, see shared/Stances)
+	local crawling = if lyingDown and grounded then math.clamp(speed / 2.5, 0, 1) * steady else 0
+	crawlAmount += (crawling - crawlAmount) * (1 - math.exp(-dt * 8))
+	crawlClock += speed * dt * math.pi / Stances.CrawlStride
+	local bobX = math.sin(bobClock) * 0.06 * bobAmount + math.sin(crawlClock) * 0.12 * crawlAmount
+	local bobY = -math.abs(math.cos(bobClock)) * 0.05 * bobAmount
+		+ math.sin(now * 1.6) * 0.012
+		- math.abs(math.sin(crawlClock)) * 0.08 * crawlAmount
+	local bobRoll = math.sin(bobClock) * 0.025 * bobAmount + math.sin(crawlClock) * 0.1 * crawlAmount
 	local air = if grounded then 0 else math.clamp(-velocity.Y / 90, -0.08, 0.12)
 	if grounded and not wasGrounded then
 		landSpring:kick(Vector3.new(0, -0.12 * math.clamp(lastFallSpeed / 60, 0.3, 1.2), 0))
@@ -618,7 +631,7 @@ local function update(dt: number)
 	if FpsState.stance == "Slide" then
 		stanceSpring.Target = Vector3.new(-0.35, -0.08, -0.1)
 	elseif FpsState.stance == "Prone" then
-		stanceSpring.Target = Vector3.new(0, 0, -0.05)
+		stanceSpring.Target = Vector3.new(0.05, 0, -0.1)
 	else
 		stanceSpring.Target = Vector3.zero
 	end
@@ -668,7 +681,7 @@ local function update(dt: number)
 	-- Less kick while aiming down sights
 	local kick = 1 - 0.45 * aim
 	local recoilCF = CFrame.new(recoilPos.Position * SCALE * kick) * CFrame.Angles(r.X * kick, r.Y * kick, r.Z * kick)
-	-- Throwing with G: the weapon dips down and right, out of the way
+	-- Throwing with E: the weapon dips down and right, out of the way
 	local current = throwing
 	local throwP = if current then (now - current.Start) / current.Length else 2
 	local dip = if throwP <= 1 then math.sin(math.clamp(throwP, 0, 1) * math.pi) else 0

@@ -8,7 +8,7 @@
 --   1-3 or scroll    switch weapons (Primary, Secondary, Melee)
 --   R                reload
 --   F                quick melee: swing your melee weapon without switching
---   G                use your ability (throw a grenade or drop a trap)
+--   E                use your ability (throw a grenade or drop a trap)
 --   H                pour a sugar packet into your mouth to heal
 
 local ContextActionService = game:GetService("ContextActionService")
@@ -77,7 +77,7 @@ updateCameraMode()
 local Sugar = GameConfig.Sugar
 local QUICK_MELEE_TIME = GameConfig.QuickMeleeTime
 local THROW_TIME = 0.5 -- how long the throw takes (you can't shoot meanwhile)
-local THROW_RELEASE = 0.22 -- seconds after pressing G that the food leaves your hand
+local THROW_RELEASE = 0.22 -- seconds after pressing E that the food leaves your hand
 
 local holdingFire = false
 local currentStats: any = nil -- numbers for the weapon in your hands
@@ -358,7 +358,7 @@ local function setAimHeld(held: boolean)
 	FpsState.aimHeld = held
 end
 
----------------------------------------------------------------- Ability (G)
+---------------------------------------------------------------- Ability (E)
 
 local lastThrow = 0
 local function throw()
@@ -653,13 +653,13 @@ end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
 ContextActionService:SetTitle("Sugar", "Sugar")
 ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
 
--- G (or the Throw button on phones, or D-pad right) uses your ability
+-- E (or the Throw button on phones, or D-pad right) uses your ability
 ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then
 		throw()
 	end
 	return Enum.ContextActionResult.Sink
-end, true, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
+end, true, Enum.KeyCode.E, Enum.KeyCode.DPadRight)
 ContextActionService:SetTitle("Throw", "Throw")
 ContextActionService:SetPosition("Throw", UDim2.new(1, -240, 1, -160))
 

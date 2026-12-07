@@ -5,7 +5,7 @@
 --   Icon      an emoji shown in the kill feed
 --   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or
 --             "Throwable". Throwables are abilities: everyone can pick one in the
---             Loadout menu for free, you throw it with G, and it recharges after
+--             Loadout menu for free, you throw it with E, and it recharges after
 --             AbilityCooldown seconds.
 --   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store). The class
 --             decides which page of the Loadout and Store it's on (see Pages)
@@ -83,7 +83,7 @@ WeaponConfig.SlotNames = { Primary = "Primary", Secondary = "Secondary", Melee =
 WeaponConfig.StoreSlots = { "Primary", "Secondary", "Melee" }
 
 -- The slots that go in your hotbar (keys 1, 2, 3). Your ability isn't in
--- the hotbar: you throw it with G, and the screen shows when it's ready.
+-- the hotbar: you throw it with E, and the screen shows when it's ready.
 WeaponConfig.HotbarSlots = { "Primary", "Secondary", "Melee" }
 
 -- Pages: the Loadout and Store show each slot's weapons one page at a time.

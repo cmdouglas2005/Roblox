@@ -3,7 +3,7 @@
 --           pouring bar, assist popups (the crosshair is Crosshair.client.luau)
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
 --   Corners: health, coins, ammo, round timer, kill feed, controls list (K)
---   Bottom: the sugar packet ability (H) and your ability (G: a grenade or
+--   Bottom: the sugar packet ability (H) and your ability (E: a grenade or
 --           trap), with their cooldowns
 
 local Players = game:GetService("Players")
@@ -492,7 +492,7 @@ local grenadeKey = label({
 	Position = UDim2.fromOffset(-6, -6),
 	BackgroundTransparency = 0,
 	BackgroundColor3 = Color3.fromRGB(40, 35, 45),
-	Text = "G",
+	Text = "E",
 	TextSize = 15,
 	TextStrokeTransparency = 1,
 	ZIndex = 3,
@@ -557,7 +557,7 @@ label({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTransparency = 0.1,
 	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons   F: quick melee\n"
-		.. "G: ability (grenade or trap)   H: sugar heal   Perks: Shift dash, Space in air double jump\n"
+		.. "E: ability (grenade or trap)   H: sugar heal   Perks: Shift dash, Space in air double jump\n"
 		.. "C/Ctrl: tap to crouch (slide when running), hold to lie down\n"
 		.. "Lobby: B store, L loadout, V vote, P play          K: show or hide this list",
 	Parent = helpPanel,
@@ -723,7 +723,7 @@ local function updateFrame(dt: number)
 		pourFill.Size = UDim2.fromScale(math.clamp((now - FpsState.pourStarted) / GameConfig.Sugar.PourTime, 0, 1), 1)
 	end
 
-	-- Ability (G): a picture of it, and a shade that drains while it recharges
+	-- Ability (E): a picture of it, and a shade that drains while it recharges
 	local throwableName = if character then character:GetAttribute("ThrowableName") else nil
 	grenadeBox.Visible = alive and not inLobby and typeof(throwableName) == "string"
 	if grenadeBox.Visible then

@@ -1,4 +1,5 @@
--- Stances: the crouching, lying down (prone) and sliding poses.
+-- Stances: crouching (taking a knee), lying down (prone, with an army
+-- crawl) and sliding.
 --
 -- Your own computer lowers your body (see client/Movement) and tells the
 -- server your stance. The server saves it as a "Stance" attribute on your
@@ -16,21 +17,24 @@ local Stances = {}
 
 Stances.Valid = { Stand = true, Crouch = true, Prone = true, Slide = true }
 
--- How far the hips drop (in studs) compared to standing when crouching
--- (down on one knee, or walking low)
-Stances.Drop = { Crouch = 0.75 }
+-- Hip height while crouched, as a part of the standing hip height (0.6 =
+-- 60%). Standing still you take a knee: one foot forward, the other knee
+-- on the floor. Moving, you walk low with both knees bent.
+Stances.CrouchHipFraction = 0.6
 -- Hip height while sliding, as a part of the standing hip height (0.45 =
 -- 45%): sitting low, leaning back, front leg out along the floor
 Stances.SlideHipFraction = 0.45
 -- Hip height while lying down (the belly rests on the floor)
 Stances.ProneHipHeight = 0.5
+-- How far (studs) you crawl for each pull of an arm while lying down
+Stances.CrawlStride = 1.6
 -- Where the camera (your eyes) sits for each stance, on top of the body
--- dropping: a bit lower than the hips drop for crouching and sliding (you
--- lean forward, or back), and down and forward to your head when lying down
+-- dropping: a bit lower and forward when you take a knee, lower for a
+-- slide (you lean back), and down and forward to your head when lying down
 Stances.CameraOffset = {
-	Crouch = Vector3.new(0, -0.3, 0),
+	Crouch = Vector3.new(0, -0.15, -0.25),
 	Slide = Vector3.new(0, -0.55, 0),
-	Prone = Vector3.new(0, -1.9, -1.6),
+	Prone = Vector3.new(0, -1.65, -2),
 }
 -- R6 characters can't bend, so their camera just ducks this far
 Stances.R6CameraOffset = {
@@ -45,20 +49,21 @@ function Stances.hipHeightFor(stance: string, standingHipHeight: number): number
 		return math.min(Stances.ProneHipHeight, standingHipHeight)
 	elseif stance == "Slide" then
 		return math.max(0.4, standingHipHeight * Stances.SlideHipFraction)
-	end
-	local drop = Stances.Drop[stance]
-	if drop then
-		return math.max(0.3, standingHipHeight - drop)
+	elseif stance == "Crouch" then
+		return math.max(0.3, standingHipHeight * Stances.CrouchHipFraction)
 	end
 	return standingHipHeight
 end
 
 type Rig = {
 	Motors: { [string]: Motor6D },
-	Thigh: number,
-	Shin: number,
-	ProneDown: number,
-	StandingHip: number,
+	Thigh: number, -- hip joint to knee joint
+	Shin: number, -- knee joint to ankle joint
+	Ankle: number, -- ankle joint above the sole of the foot
+	KneeContact: number, -- knee joint above the floor when that knee is on the floor
+	HipOffset: number, -- hip joints compared to the middle of the HumanoidRootPart
+	StandingHip: number, -- hip joints above the floor when standing
+	ProneDown: number, -- how far the body drops to lie on the floor
 }
 
 -- Which body part each joint lives in (R15)
@@ -68,6 +73,10 @@ local MOTOR_PARTS = {
 	Neck = "Head",
 	RightShoulder = "RightUpperArm",
 	LeftShoulder = "LeftUpperArm",
+	RightElbow = "RightLowerArm",
+	LeftElbow = "LeftLowerArm",
+	RightWrist = "RightHand",
+	LeftWrist = "LeftHand",
 	RightHip = "RightUpperLeg",
 	RightKnee = "RightLowerLeg",
 	RightAnkle = "RightFoot",
@@ -76,15 +85,15 @@ local MOTOR_PARTS = {
 	LeftAnkle = "LeftFoot",
 }
 
+local SIDES = { Right = 1, Left = -1 }
+
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
 
-local function attachmentGap(part: Instance?, a: string, b: string, fallback: number): number
-	local first = part and part:FindFirstChild(a)
-	local second = part and part:FindFirstChild(b)
-	if first and second and first:IsA("Attachment") and second:IsA("Attachment") then
-		return math.max((first.Position - second.Position).Magnitude, 0.2)
-	end
-	return fallback
+-- Distance between two joints in the same body part (from the joints' own
+-- positions, so it works for any body shape)
+local function jointGap(a: CFrame, b: CFrame, fallback: number): number
+	local gap = (a.Position - b.Position).Magnitude
+	return if gap > 0.2 then gap else fallback
 end
 
 local function getRig(character: Model): Rig?
@@ -106,25 +115,55 @@ local function getRig(character: Model): Rig?
 	end
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local upperTorso = character:FindFirstChild("UpperTorso") :: BasePart?
-	if not motors.Root or not motors.RightHip or not motors.LeftHip or not root or not upperTorso then
+	local hip, knee, ankle = motors.RightHip, motors.RightKnee, motors.RightAnkle
+	if not motors.Root or not hip or not motors.LeftHip or not root or not upperTorso then
 		return nil -- still loading; try again next frame
 	end
 
+	local thigh = if knee then jointGap(hip.C1, knee.C0, 0.85) else 0.85
+	local shin = if knee and ankle then jointGap(knee.C1, ankle.C0, 0.9) else 0.9
+	local foot = character:FindFirstChild("RightFoot") :: BasePart?
+	local lowerLeg = character:FindFirstChild("RightLowerLeg") :: BasePart?
+	local ankleHeight = if ankle and foot then math.clamp(ankle.C1.Position.Y + foot.Size.Y / 2, 0.05, 1) else 0.25
 	-- Lying down: lower the root joint until the body rests on the floor
 	local jointHeight = Stances.ProneHipHeight + root.Size.Y / 2 + motors.Root.C0.Position.Y
-	local thigh = attachmentGap(character:FindFirstChild("RightUpperLeg"), "RightHipRigAttachment", "RightKneeRigAttachment", 0.85)
-	local shin = attachmentGap(character:FindFirstChild("RightLowerLeg"), "RightKneeRigAttachment", "RightAnkleRigAttachment", 0.85)
 	local rig: Rig = {
 		Motors = motors,
 		Thigh = thigh,
 		Shin = shin,
+		Ankle = ankleHeight,
+		KneeContact = if lowerLeg then math.clamp(lowerLeg.Size.Z / 2, 0.15, 1) else 0.5,
+		HipOffset = motors.Root.C0.Position.Y - motors.Root.C1.Position.Y + hip.C0.Position.Y,
+		StandingHip = thigh + shin + ankleHeight,
 		ProneDown = math.max(0, jointHeight - (upperTorso.Size.Z / 2 + 0.05)),
-		-- Standing hip height, worked out from the legs (the ankle sits
-		-- about 0.3 above the floor)
-		StandingHip = thigh + shin + 0.3,
 	}
 	rigs[character] = rig
 	return rig
+end
+
+-- How high a character's hip joints are above the floor right now (nil if
+-- there's no floor under them, like in the middle of a jump)
+local floorParams = RaycastParams.new()
+floorParams.FilterType = Enum.RaycastFilterType.Exclude
+floorParams.IgnoreWater = true
+local function hipsAboveFloor(character: Model, rig: Rig): number?
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return nil
+	end
+	local ignore: { Instance } = { character }
+	for _, name in { "Effects", "ClientEffects" } do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	floorParams.FilterDescendantsInstances = ignore
+	local result = workspace:Raycast(root.Position, Vector3.new(0, -(rig.StandingHip + root.Size.Y), 0), floorParams)
+	if not result then
+		return nil
+	end
+	return root.Position.Y + rig.HipOffset - result.Position.Y
 end
 
 local function pitch(angle: number): CFrame
@@ -140,30 +179,29 @@ local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
--- Crouching, as { pitch, roll } for each joint. Standing still: down on the
--- left knee with the right foot forward. Walking: low steps with both knees
--- bent. blend goes from 0 (still) to 1 (walking).
-local function crouchAngles(rig: Rig, cycle: number, blend: number): { [string]: { number } }
-	local drop = Stances.Drop.Crouch
+-- Crouching, as { pitch, roll } for each joint. hips: how high the hip
+-- joints are above the floor. Standing still: taking a knee, with the right
+-- foot flat in front (shin straight up) and the left knee on the floor (shin
+-- flat behind, toes tucked). Walking: low steps with both knees bent.
+-- blend goes from 0 (still) to 1 (walking).
+local function crouchAngles(rig: Rig, hips: number, cycle: number, blend: number): { [string]: { number } }
 	local thigh, shin = rig.Thigh, rig.Shin
-	local lean = -0.1 -- hips tip forward a little
-	local ankleHeight = math.max(0.1, rig.StandingHip - thigh - shin)
+	local lean = -0.12 -- hips tip forward a little
 
-	-- Still: front shin straight up and down, back knee on the floor
-	local frontThigh = math.acos(math.clamp((thigh - drop) / thigh, -1, 1))
-	local kneeHeight = ankleHeight + 0.15
-	local backThigh = math.acos(math.clamp((rig.StandingHip - drop - kneeHeight) / thigh, -1, 1))
+	-- Still: work out the angles that put the front foot and back knee on the floor
+	local front = math.acos(math.clamp((hips - rig.Ankle - shin) / thigh, -1, 1))
+	local back = math.acos(math.clamp((hips - rig.KneeContact) / thigh, -1, 1))
 	local kneel = {
-		RightHip = { frontThigh - lean, 0.12 },
-		RightKnee = { -frontThigh, 0 },
+		RightHip = { front - lean, 0.12 },
+		RightKnee = { -front, 0 },
 		RightAnkle = { 0, 0 },
-		LeftHip = { -backThigh - lean, -0.12 },
-		LeftKnee = { -1.5 + backThigh, 0 },
-		LeftAnkle = { -1.2, 0 },
+		LeftHip = { -back - lean, -0.12 },
+		LeftKnee = { -math.pi / 2 + back, 0 },
+		LeftAnkle = { -0.6, 0 },
 	}
 
 	-- Walking: both knees bent the same, legs swinging
-	local squat = math.acos(math.clamp(1 - drop / (thigh + shin), 0.25, 1))
+	local squat = math.acos(math.clamp((hips - rig.Ankle) / (thigh + shin), 0.25, 1))
 	local swing = math.sin(cycle) * 0.45
 	local walk = {
 		RightHip = { squat + swing - lean, 0 },
@@ -174,7 +212,7 @@ local function crouchAngles(rig: Rig, cycle: number, blend: number): { [string]:
 		LeftAnkle = { squat + 0.5 * swing, 0 },
 	}
 
-	local angles = { Root = { lean, 0 }, Waist = { -0.2, 0 }, Neck = { 0.2, 0 } }
+	local angles = { Root = { lean, 0 }, Waist = { -0.12, 0 }, Neck = { 0.24, 0 } }
 	for joint, still in kneel do
 		local moving = walk[joint]
 		angles[joint] = { lerp(still[1], moving[1], blend), lerp(still[2], moving[2], blend) }
@@ -182,36 +220,54 @@ local function crouchAngles(rig: Rig, cycle: number, blend: number): { [string]:
 	return angles
 end
 
+-- Lying flat on your stomach, up on your elbows with the weapon held out in
+-- front of your face. Crawling (crawl = 0 to 1) is an army crawl: one elbow
+-- reaches forward while the knee on the other side comes up along the
+-- floor, then they swap.
+local function proneTargets(rig: Rig, cycle: number, crawl: number): { [string]: CFrame }
+	local s = math.sin(cycle) * crawl -- +1: right elbow forward, left knee up
+	local targets: { [string]: CFrame } = {
+		-- Tip the whole body forward onto its belly (rocking a little with each pull)
+		Root = CFrame.new(0, -rig.ProneDown, 0) * pitch(-math.pi / 2) * CFrame.Angles(0, 0.05 * s, 0),
+		Waist = pitch(0.15), -- chest up a little, resting on the elbows
+		Neck = pitch(0.95), -- look forward, not at the floor
+	}
+	for side, sign in SIDES do
+		local reach = s * sign -- +1: this elbow reaches forward, -1: it pulls back
+		-- Elbows on the floor out in front, forearms turned in so the hands
+		-- meet in front of your face (turn the arm, swing it out, then raise it)
+		targets[side .. "Shoulder"] = CFrame.Angles(math.pi - 0.7 + 0.3 * reach, 0, sign * 0.3)
+			* CFrame.Angles(0, sign * 1.2, 0)
+		targets[side .. "Elbow"] = pitch(1.4 - 0.5 * reach)
+		targets[side .. "Wrist"] = CFrame.identity
+		-- Legs straight back, toes down. Crawling: this knee comes up along
+		-- the floor out to the side (turn the leg, then swing it out)
+		local up = math.max(0, -reach)
+		targets[side .. "Hip"] = CFrame.Angles(0, 0, sign * (0.1 + 0.85 * up))
+			* CFrame.Angles(0, -sign * 1.57 * math.min(1, up * 3), 0)
+		targets[side .. "Knee"] = pitch(-1.7 * up)
+		targets[side .. "Ankle"] = pitch(-1.0 + 0.6 * up)
+	end
+	return targets
+end
+
 -- Joint angles for each stance. Positive pitch on a hip swings the leg
 -- forward; negative pitch on a knee bends it backward. Positive pitch on the
 -- Root joint leans the whole body back.
--- cycle: walking animation clock, move: 0 (still) to 1 (moving fast)
-local function targetsFor(rig: Rig, stance: string, cycle: number, move: number): { [string]: CFrame }?
+-- cycle: walking (or crawling) animation clock, move: 0 (still) to 1 (moving)
+local function targetsFor(character: Model, rig: Rig, stance: string, cycle: number, move: number): { [string]: CFrame }?
 	if stance == "Crouch" then
 		local blend = math.clamp(move * 1.6, 0, 1)
 		blend = blend * blend * (3 - 2 * blend)
+		local hips = hipsAboveFloor(character, rig) or (rig.StandingHip * Stances.CrouchHipFraction)
+		hips = math.clamp(hips, 0.3, rig.StandingHip)
 		local targets = {}
-		for joint, angle in crouchAngles(rig, cycle, blend) do
+		for joint, angle in crouchAngles(rig, hips, cycle, blend) do
 			targets[joint] = bend(angle[1], angle[2])
 		end
 		return targets
 	elseif stance == "Prone" then
-		local crawl = math.sin(cycle) * 0.35 * move
-		return {
-			-- Tip the whole body forward onto its belly
-			Root = CFrame.new(0, -rig.ProneDown, 0) * pitch(-math.pi / 2),
-			Waist = CFrame.identity,
-			Neck = pitch(1.15), -- look forward, not at the floor
-			-- Arms stretched forward along the floor, holding the weapon
-			RightShoulder = pitch(math.pi - 0.05 + crawl),
-			LeftShoulder = pitch(math.pi - 0.05 - crawl),
-			RightHip = CFrame.Angles(0, 0, 0.15 + crawl),
-			LeftHip = CFrame.Angles(0, 0, -0.15 + crawl),
-			RightKnee = pitch(-1.2 * math.max(0, crawl)),
-			LeftKnee = pitch(-1.2 * math.max(0, -crawl)),
-			RightAnkle = CFrame.identity,
-			LeftAnkle = CFrame.identity,
-		}
+		return proneTargets(rig, cycle, move)
 	elseif stance == "Slide" then
 		-- Feet first: sitting low and leaning back, the front leg out along
 		-- the floor, the back leg tucked under it, the left hand trailing on
@@ -263,17 +319,23 @@ function Stances.update(character: Model, stance: string, dt: number)
 	end
 	local current = state :: PoseState
 
-	local move = 0
+	local speed = 0
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		local velocity = root.AssemblyLinearVelocity
-		move = math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / 10, 0, 1)
+		speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	end
-	if move > 0.05 then
+	local move = math.clamp(speed / 10, 0, 1)
+	if stance == "Prone" then
+		-- Crawling: one arm pull for every CrawlStride studs, so the arms
+		-- and knees keep up with how far you really move
+		move = math.clamp(speed / 2.5, 0, 1)
+		current.Cycle += speed * dt * math.pi / Stances.CrawlStride
+	elseif move > 0.05 then
 		current.Cycle += dt * (4 + 6 * move)
 	end
 
-	local targets = targetsFor(rig, stance, current.Cycle, move)
+	local targets = targetsFor(character, rig, stance, current.Cycle, move)
 	local follow = 1 - math.exp(-dt * 14)
 	local anyLeft = false
 	for name, motor in rig.Motors do

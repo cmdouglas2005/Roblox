@@ -75,7 +75,7 @@ local GameConfig = {
 		DoubleJumpPower = 48, -- upward speed of the second jump (Space in the air, with the Jumping Beans perk)
 
 		CrouchSpeed = 0.55, -- walking speed while crouched (tap C or Ctrl), 0.55 = 55%
-		ProneSpeed = 0.3, -- crawling speed while lying down (hold C or Ctrl)
+		ProneSpeed = 0.22, -- crawling speed while lying down (hold C or Ctrl): a slow army crawl
 		AimSpeed = 0.7, -- walking speed while aiming down sights (hold right-click)
 	},
 
