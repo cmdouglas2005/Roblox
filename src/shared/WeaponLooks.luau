@@ -17,6 +17,24 @@
 --   Muzzle   where shots come out (relative to the grip)
 --   Support  where the left hand holds it (leave out for one-handed)
 --   Hold     where it sits on your screen in first person (a CFrame, camera-relative)
+--
+-- YOUR OWN MODELS (made in Studio, by Ropilot, in Blender, or from the
+-- Creator Store): put a Model named exactly like the weapon, for example
+-- "Cheeseburger", in ReplicatedStorage > FoodFightModels > Weapons. It is used
+-- instead of the shapes below: in first person, in everyone's hands, when
+-- thrown and as a trap. Rojo never touches that folder, but it lives in your
+-- place file, so save the place after adding models (Ctrl+S).
+-- In the model you can add Attachments (on any part) named:
+--   Grip     where the right hand holds it. Its front (-Z) points where you shoot.
+--   Muzzle   where shots come out
+--   Support  where the left hand holds it
+-- Without a Grip, the model's pivot is the grip (so set the pivot's front to
+-- face forward). Optional attributes on the model:
+--   Scale    number, resizes it (0.5 = half size)
+--   Hold     CFrame, where it sits on your screen (like Hold above)
+-- Scripts inside these models are removed, so they can't do anything.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local WeaponLooks = {}
 
@@ -317,8 +335,154 @@ local function fallbackSpec(look)
 	return { Parts = parts }
 end
 
-function WeaponLooks.get(weaponName: string, fallbackLook)
-	return WeaponLooks.Models[weaponName] or (fallbackLook and fallbackSpec(fallbackLook)) or nil
+---------------------------------------------------------------- Your own models
+
+local function findAttachment(model: Model, name: string): Attachment?
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("Attachment") and descendant.Name == name then
+			return descendant
+		end
+	end
+	return nil
+end
+
+-- Things a model from the Creator Store might carry that shouldn't come along
+local function isUnwanted(instance: Instance): boolean
+	return instance:IsA("LuaSourceContainer")
+		or instance:IsA("JointInstance")
+		or instance:IsA("WeldConstraint")
+		or instance:IsA("Constraint")
+		or instance:IsA("Humanoid")
+		or instance:IsA("ClickDetector")
+		or instance:IsA("ProximityPrompt")
+		or instance:IsA("Sound")
+		or instance:IsA("Tool")
+end
+
+local customCache: { [string]: any } = {}
+
+-- The look for a model in ReplicatedStorage > FoodFightModels > Weapons, if
+-- there is one
+local function customLook(weaponName: string)
+	local root = ReplicatedStorage:FindFirstChild("FoodFightModels")
+	local folder = root and root:FindFirstChild("Weapons")
+	local source = folder and folder:FindFirstChild(weaponName)
+	if not source or not source:IsA("Model") then
+		return nil
+	end
+	local cached = customCache[weaponName]
+	if cached and cached.Source == source then
+		return cached
+	end
+
+	-- A clean copy to build from: scaled, scripts removed, parts flattened
+	local template = source:Clone()
+	for _, descendant in template:GetDescendants() do
+		if isUnwanted(descendant) then
+			descendant:Destroy()
+		end
+	end
+	local scale = source:GetAttribute("Scale")
+	if typeof(scale) == "number" and scale > 0 and math.abs(scale - 1) > 0.001 then
+		template:ScaleTo(template:GetScale() * scale)
+	end
+	local parts: { BasePart } = {}
+	for _, descendant in template:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			table.insert(parts, descendant)
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	for _, part in parts do
+		part.Parent = template
+	end
+	for _, child in template:GetChildren() do
+		if not child:IsA("BasePart") then
+			child:Destroy() -- empty folders and models left behind
+		end
+	end
+
+	local gripAttachment = findAttachment(template, "Grip")
+	local grip = if gripAttachment then gripAttachment.WorldCFrame else template:GetPivot()
+	local muzzleAttachment = findAttachment(template, "Muzzle")
+	local supportAttachment = findAttachment(template, "Support")
+	local muzzle: Vector3
+	if muzzleAttachment then
+		muzzle = grip:PointToObjectSpace(muzzleAttachment.WorldPosition)
+	else
+		-- The front middle of the model
+		local front = 0
+		local box, size = template:GetBoundingBox()
+		for x = -1, 1, 2 do
+			for y = -1, 1, 2 do
+				for z = -1, 1, 2 do
+					local corner = grip:PointToObjectSpace(box:PointToWorldSpace(size * Vector3.new(x, y, z) / 2))
+					front = math.min(front, corner.Z)
+				end
+			end
+		end
+		local middle = grip:PointToObjectSpace(box.Position)
+		muzzle = Vector3.new(middle.X, middle.Y, front)
+	end
+
+	local base = WeaponLooks.Models[weaponName]
+	local hold = source:GetAttribute("Hold")
+	local look = {
+		Source = source,
+		Template = template,
+		Grip = grip,
+		Muzzle = muzzle,
+		Support = if supportAttachment then grip:PointToObjectSpace(supportAttachment.WorldPosition) else (base and base.Support),
+		Hold = if typeof(hold) == "CFrame" then hold else (base and base.Hold),
+	}
+	customCache[weaponName] = look
+	return look
+end
+
+local function buildCustom(look, anchored: boolean): (Model, { [BasePart]: CFrame })
+	local model = look.Template:Clone()
+	local offsets: { [BasePart]: CFrame } = {}
+	local handle: BasePart? = nil
+	local biggest = -1
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Anchored = anchored
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Massless = true
+			offsets[part] = look.Grip:ToObjectSpace(part.CFrame)
+			local volume = part.Size.X * part.Size.Y * part.Size.Z
+			if volume > biggest then
+				handle, biggest = part, volume
+			end
+			if part.Name == "Handle" then
+				part.Name = "Part"
+			end
+		end
+	end
+	local main = handle :: BasePart
+	main.Name = "Handle"
+	model.PrimaryPart = main
+	if not anchored then
+		for part in offsets do
+			if part ~= main then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = main
+				weld.Part1 = part
+				weld.Parent = part
+			end
+		end
+	end
+	return model, offsets
+end
+
+-- The look for a weapon: your own model if there is one, else the shapes
+-- above, else a simple shape from its Look in WeaponConfig
+function WeaponLooks.get(weaponName: string, fallbackLook: any?)
+	return customLook(weaponName) or WeaponLooks.Models[weaponName] or (fallbackLook and fallbackSpec(fallbackLook)) or nil
 end
 
 -- Builds the parts for a weapon. Returns:
@@ -331,6 +495,11 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 	local offsets: { [BasePart]: CFrame } = {}
 	if not spec then
 		return nil, offsets
+	end
+	if spec.Template then
+		local model, customOffsets = buildCustom(spec, anchored)
+		model.Name = weaponName
+		return model, customOffsets
 	end
 	local model = Instance.new("Model")
 	model.Name = weaponName

@@ -10,6 +10,10 @@
 --
 -- The shooter's computer also sends a "seed" number so both sides pick the
 -- same random spread, and the shots you see are the shots that count.
+--
+-- Grenades and traps aren't in the hotbar: each character carries a few
+-- (attributes ThrowableName, ThrowableRarity and Throwables = how many are
+-- left) and throws one with G (CombatService.throw).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -33,17 +37,21 @@ export type Attacker = {
 local remotes: any -- the RemoteEvents folder made in Main
 local effectsFolder: Folder
 local lastFired: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastThrown: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local traps: { { Model: Model, Position: Vector3, Owner: Attacker, Stats: any } } = {}
 local nextProjectileId = 0
 
 local statsCache: { [string]: any } = {}
-local function statsFor(tool: Tool)
-	local rarity = tool:GetAttribute("Rarity") or 1
-	local key = tool.Name .. "#" .. tostring(rarity)
+local function statsByName(weaponName: string, rarity: number)
+	local key = weaponName .. "#" .. tostring(rarity)
 	if statsCache[key] == nil then
-		statsCache[key] = WeaponConfig.getStats(tool.Name, rarity) or false
+		statsCache[key] = WeaponConfig.getStats(weaponName, rarity) or false
 	end
 	return statsCache[key] or nil
+end
+
+local function statsFor(tool: Tool)
+	return statsByName(tool.Name, (tool:GetAttribute("Rarity") :: number?) or 1)
 end
 
 -- Find the Humanoid that owns a part (if the part belongs to a character)
@@ -154,9 +162,10 @@ local function muzzleOf(tool: Tool, fallback: Vector3): Vector3
 	if not handle then
 		return fallback
 	end
-	local look = WeaponLooks.Models[tool.Name]
+	local look = WeaponLooks.get(tool.Name)
 	if look and look.Muzzle then
-		return handle.CFrame:PointToWorldSpace(look.Muzzle)
+		-- The Grip turns the handle's position into the grip point
+		return (handle.CFrame * tool.Grip):PointToWorldSpace(look.Muzzle)
 	end
 	return handle.Position
 end
@@ -238,7 +247,8 @@ local function explode(attacker: Attacker, position: Vector3, stats)
 	end
 end
 
-local function fireProjectile(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
+-- tool is nil for thrown food (grenades come from your hand, not a weapon)
+local function fireProjectile(attacker: Attacker, tool: Tool?, stats, origin: Vector3, direction: Vector3)
 	local position = origin + direction * 2.5
 	local velocity = direction * stats.Speed + Vector3.new(0, if stats.Slot == "Throwable" then 12 else 0, 0)
 	local gravityScale = stats.GravityScale or 1
@@ -247,7 +257,7 @@ local function fireProjectile(attacker: Attacker, tool: Tool, stats, origin: Vec
 
 	nextProjectileId += 1
 	local id = nextProjectileId
-	if stats.Slot ~= "Throwable" then
+	if tool and stats.Slot ~= "Throwable" then
 		Vfx.muzzleFlash(attacker.Player, muzzleOf(tool, origin), stats.ProjectileColor or Color3.new(1, 1, 1))
 	end
 	-- Every computer moves its own copy of the flying food; the server only
@@ -313,7 +323,7 @@ local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3
 	end
 end
 
-local function placeTrap(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
+local function placeTrap(attacker: Attacker, stats, origin: Vector3, direction: Vector3)
 	-- Drop it on the floor a few steps in front of us
 	local flat = Vector3.new(direction.X, 0, direction.Z)
 	flat = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, -1)
@@ -444,7 +454,62 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, s
 	elseif stats.Kind == "melee" then
 		task.spawn(swingMelee, attacker, tool, stats, origin, offset.Unit)
 	elseif stats.Kind == "trap" then
-		task.spawn(placeTrap, attacker, tool, stats, origin, offset.Unit)
+		task.spawn(placeTrap, attacker, stats, origin, offset.Unit)
+	end
+	return true
+end
+
+-- Give a character their grenades (or traps) for this life
+function CombatService.giveThrowables(character: Model, weaponName: string?, rarity: number?)
+	local stats = if weaponName then statsByName(weaponName, rarity or 1) else nil
+	if not stats or stats.Slot ~= "Throwable" then
+		character:SetAttribute("ThrowableName", nil)
+		character:SetAttribute("Throwables", 0)
+		return
+	end
+	character:SetAttribute("ThrowableName", stats.Name)
+	character:SetAttribute("ThrowableRarity", rarity or 1)
+	character:SetAttribute("Throwables", stats.MagSize or 1)
+end
+
+-- Throw a grenade (or drop a trap) toward aimPoint. Returns true if it went.
+function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
+	local character = attacker.Character
+	local name = character:GetAttribute("ThrowableName")
+	local count = character:GetAttribute("Throwables")
+	if typeof(name) ~= "string" or typeof(count) ~= "number" or count <= 0 then
+		return false
+	end
+	local stats = statsByName(name, (character:GetAttribute("ThrowableRarity") :: number?) or 1)
+	if not stats then
+		return false
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 or not head then
+		return false
+	end
+	if (character:GetAttribute("SugarPouringUntil") or 0) > workspace:GetServerTimeNow() then
+		return false -- busy pouring a sugar packet
+	end
+	local now = os.clock()
+	if now - (lastThrown[character] or 0) < (stats.Cooldown or 0.8) * 0.8 then
+		return false
+	end
+	local offset = aimPoint - head.Position
+	if offset.Magnitude < 0.1 then
+		return false
+	end
+	lastThrown[character] = now
+	character:SetAttribute("Throwables", count - 1)
+	if stats.Sound then
+		-- The thrower's computer plays its own sound
+		Vfx.sound(attacker.Player, stats.Sound, head.Position, 0.6)
+	end
+	if stats.Kind == "trap" then
+		task.spawn(placeTrap, attacker, stats, head.Position, offset.Unit)
+	else
+		task.spawn(fireProjectile, attacker, nil, stats, head.Position, offset.Unit)
 	end
 	return true
 end
@@ -502,6 +567,16 @@ function CombatService.init(remoteFolder: Folder)
 		local tool = attacker and attacker.Character:FindFirstChild(weaponName)
 		if attacker and tool and tool:IsA("Tool") then
 			CombatService.fire(attacker, tool, aimPoint, cleanSeed)
+		end
+	end)
+
+	remotes.ThrowGrenade.OnServerEvent:Connect(function(player: Player, aimPoint: any)
+		if typeof(aimPoint) ~= "Vector3" or aimPoint ~= aimPoint then
+			return
+		end
+		local attacker = playerAttacker(player)
+		if attacker then
+			CombatService.throw(attacker, aimPoint)
 		end
 	end)
 

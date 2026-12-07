@@ -3,7 +3,8 @@
 -- It uses the same model as the weapon itself (shared/WeaponLooks), and
 -- moves it every frame with springs: it sways when you turn, bobs when you
 -- run, kicks when you shoot, tips down when you reload, swings for melee,
--- winds up for throws, tilts when you slide and pulls back from walls.
+-- tilts when you slide and pulls back from walls. When you press G, your
+-- left hand brings up the grenade and throws it while the weapon dips.
 -- The real weapon in your character's hand is hidden on your own screen.
 --
 -- Tune where each weapon sits on screen with "Hold" in WeaponLooks.
@@ -146,6 +147,10 @@ local reloadStart: number? = nil
 local hiddenUntil = 0
 local action: { Kind: string, Start: number, Length: number, Released: boolean? }? = nil
 
+-- A throw with G: the food in your left hand, and when it leaves your hand
+type Throw = { Start: number, Length: number, Release: number, Underhand: boolean, Model: Model, Pieces: { Piece } }
+local throwing: Throw? = nil
+
 local function hideRealTool(tool: Tool)
 	for _, descendant in tool:GetDescendants() do
 		if descendant:IsA("BasePart") then
@@ -161,6 +166,16 @@ local function setWeaponHidden(hidden: boolean)
 	weaponHidden = hidden
 	for _, piece in weaponPieces do
 		piece.Part.LocalTransparencyModifier = if hidden then 1 else 0
+	end
+end
+
+-- Scale a part for first person (file meshes don't grow with their part)
+local function shrink(part: BasePart)
+	part.Size *= SCALE
+	part.CastShadow = false
+	local mesh = part:FindFirstChildOfClass("SpecialMesh")
+	if mesh and mesh.MeshType == Enum.MeshType.FileMesh then
+		mesh.Scale *= SCALE
 	end
 end
 
@@ -200,8 +215,7 @@ function Viewmodel.setTool(tool: Tool?)
 	local model, offsets = WeaponLooks.build(tool.Name, true, stats.Look)
 	if model then
 		for part, offset in offsets do
-			part.Size *= SCALE
-			part.CastShadow = false
+			shrink(part)
 			table.insert(weaponPieces, { Part = part, Offset = scaled(offset) })
 		end
 		model.Parent = rig
@@ -229,6 +243,76 @@ end
 -- Where your shots come out, in the world (for tracers)
 function Viewmodel.muzzlePosition(): Vector3?
 	return lastMuzzle
+end
+
+local function endThrow()
+	if throwing then
+		throwing.Model:Destroy()
+		throwing = nil
+	end
+end
+
+-- Throw a grenade (or drop a trap) with the left hand. length = how long the
+-- whole move takes, release = when the food leaves your hand (seconds).
+function Viewmodel.throwFood(stats, length: number, release: number)
+	endThrow()
+	local model, offsets = WeaponLooks.build(stats.Name, true, stats.Look)
+	if not model then
+		return
+	end
+	-- Hold it by its middle
+	local center = Vector3.zero
+	local count = 0
+	for _, offset in offsets do
+		center += offset.Position
+		count += 1
+	end
+	center /= math.max(count, 1)
+	local pieces: { Piece } = {}
+	for part, offset in offsets do
+		shrink(part)
+		table.insert(pieces, { Part = part, Offset = scaled(CFrame.new(-center) * offset) })
+	end
+	model.Parent = rig
+	local current: Throw = {
+		Start = os.clock(),
+		Length = length,
+		Release = release / length,
+		Underhand = stats.Kind == "trap",
+		Model = model,
+		Pieces = pieces,
+	}
+	throwing = current
+	task.delay(length + 0.1, function()
+		if throwing == current then
+			endThrow()
+		end
+	end)
+end
+
+-- Where the left hand is during a throw (camera space, before scaling)
+local OVERHAND = {
+	{ 0, Vector3.new(-0.9, -1.7, -0.9), 0.2 },
+	{ 0.3, Vector3.new(-0.75, -0.25, -0.55), -0.6 },
+	{ 0.44, Vector3.new(-0.2, -0.15, -1.9), 0.45 },
+	{ 1, Vector3.new(-0.7, -1.8, -1.2), 0.3 },
+}
+local UNDERHAND = {
+	{ 0, Vector3.new(-0.8, -1.8, -0.9), 0.3 },
+	{ 0.3, Vector3.new(-0.7, -1.25, -0.6), 0.6 },
+	{ 0.44, Vector3.new(-0.35, -0.9, -1.8), -0.3 },
+	{ 1, Vector3.new(-0.7, -1.9, -1.1), 0.2 },
+}
+local function throwHand(path, p: number): (Vector3, number)
+	for i = 1, #path - 1 do
+		local a, b = path[i], path[i + 1]
+		if p <= b[1] then
+			local t = smooth((p - a[1]) / (b[1] - a[1]))
+			return a[2]:Lerp(b[2], t), a[3] + (b[3] - a[3]) * t
+		end
+	end
+	local last = path[#path]
+	return last[2], last[3]
 end
 
 local function startAction(kind: string, length: number)
@@ -467,7 +551,12 @@ local function update(dt: number)
 	local pushCF = scaled(CFrame.new(0, -0.15 * pushed, 0.5 * pushed) * CFrame.Angles(0.7 * pushed, 0, 0))
 	local reloadCF, handAway = reloadOffset(now)
 	local recoilCF = CFrame.new(recoilPos.Position * SCALE) * CFrame.Angles(r.X, r.Y, r.Z)
-	local rigCF = base * lowerCF * pushCF * actionOffset(now) * reloadCF * recoilCF
+	-- Throwing with G: the weapon dips out of the way
+	local current = throwing
+	local throwP = if current then (now - current.Start) / current.Length else 2
+	local dip = if throwP <= 1 then math.sin(math.clamp(throwP, 0, 1) * math.pi) else 0
+	local throwCF = scaled(CFrame.new(0.15 * dip, -0.35 * dip, 0.1 * dip) * CFrame.Angles(-0.4 * dip, 0.25 * dip, 0))
+	local rigCF = base * lowerCF * pushCF * throwCF * actionOffset(now) * reloadCF * recoilCF
 
 	local parts: { BasePart } = {}
 	local cframes: { CFrame } = {}
@@ -484,9 +573,25 @@ local function update(dt: number)
 	-- Right hand on the grip
 	placeArm(rightArm, rigCF * CFrame.new(0, -0.05 * SCALE, 0.08 * SCALE), cameraCF, parts, cframes)
 
-	-- Left hand: on the sugar packet, on the weapon, or out of sight
+	-- Left hand: throwing, on the sugar packet, on the weapon, or out of sight
 	local pourProgress = if FpsState.pouring then (now - FpsState.pourStarted) / GameConfig.Sugar.PourTime else -1
-	if pourProgress >= 0 and pourProgress <= 1.05 then
+	if current and throwP <= 1 then
+		if packet.Parent then
+			packet.Parent = nil
+		end
+		sugarStream.Enabled = false
+		local position, tilt = throwHand(if current.Underhand then UNDERHAND else OVERHAND, throwP)
+		local handCF = cameraCF * CFrame.new(position * SCALE) * CFrame.Angles(tilt, 0.25, 0)
+		setArmVisible(leftArm, true)
+		placeArm(leftArm, handCF, cameraCF, parts, cframes)
+		local foodCF = handCF * CFrame.new(0, 0.3 * SCALE, -0.3 * SCALE)
+		local released = throwP >= current.Release
+		for _, piece in current.Pieces do
+			piece.Part.LocalTransparencyModifier = if released then 1 else 0
+			table.insert(parts, piece.Part)
+			table.insert(cframes, foodCF * piece.Offset)
+		end
+	elseif pourProgress >= 0 and pourProgress <= 1.05 then
 		local p = pourProgress
 		local up = if p < 0.2 then smooth(p / 0.2) elseif p < 0.85 then 1 else 1 - smooth((p - 0.85) / 0.2)
 		local tip = if p < 0.2 then 0 elseif p < 0.4 then smooth((p - 0.2) / 0.2) * 1.9 elseif p < 0.85 then 1.9 else 1.9 * (1 - smooth((p - 0.85) / 0.2))

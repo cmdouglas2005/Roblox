@@ -2,7 +2,8 @@
 -- rarities, factions (restaurant "manufacturers") and status effects.
 --
 -- Each weapon has:
---   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or "Throwable"
+--   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or
+--             "Throwable" (thrown with G; MagSize is how many you carry per life)
 --   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store)
 --   Faction   which restaurant makes it (gives a small bonus, see Factions below)
 --   Kind      how it works:
@@ -64,8 +65,12 @@ WeaponConfig.EffectColors = {
 	Slip = Color3.fromRGB(255, 230, 80),
 }
 
--- The order of the loadout slots in your hotbar (keys 1, 2, 3, 4)
+-- Loadout slots (the store's tabs). You pick one weapon for each.
 WeaponConfig.Slots = { "Primary", "Secondary", "Melee", "Throwable" }
+
+-- The slots that go in your hotbar (keys 1, 2, 3). Your throwable isn't in
+-- the hotbar: you throw it with G, and the screen shows how many you have.
+WeaponConfig.HotbarSlots = { "Primary", "Secondary", "Melee" }
 
 -- What everyone has equipped until they choose something else
 WeaponConfig.DefaultLoadout = {

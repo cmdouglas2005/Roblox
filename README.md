@@ -36,9 +36,10 @@ really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
 | Key | What it does |
 | --- | --- |
 | Click | Fire |
-| 1-4 or mouse scroll wheel | Switch weapons |
+| 1-3 or mouse scroll wheel | Switch weapons (Primary, Secondary, Melee) |
 | R | Reload |
 | Right-click | Zoom (sniper) |
+| G | Throw your grenade (or drop your trap) |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
 | B | Store (only in the lobby) |
 | V | Hide or show the vote menu (lobby) |
@@ -53,8 +54,11 @@ weapons, dashing or sliding cancels it). Then you heal 80 health over 3
 seconds, and the ability has an 18 second cooldown, shown in the box at the
 bottom of the screen.
 
-**Weapons and the store:** you carry four weapons: a Primary, a Secondary,
-a Melee and a Throwable. Earn coins from kills (10), finishing a match (15)
+**Weapons and the store:** your hotbar has three weapons, a Primary, a
+Secondary and a Melee, and you spawn with the Primary in your hands. You also
+carry a Throwable (2 grenades or traps per life, 1 Watermelon) that you throw
+with **G**; the box next to the sugar packet shows how many you have left.
+Earn coins from kills (10), finishing a match (15)
 and winning (50), then press **B** to buy new food weapons, equip them, and
 upgrade their rarity (Common, Uncommon, Rare, Epic, Legendary, Mythic). Each
 upgrade adds damage and ammo. Every weapon is made by a food court
@@ -82,9 +86,12 @@ kill), getting hit flashes the screen edges red with an arrow pointing at
 whoever shot you, explosions shake the screen, and dashing or sliding
 widens the view for a moment.
 
-**Bots:** if there aren't 6 fighters, bots with chef hats join the match.
-Each one gets a random loadout and a random skill level (aim, reaction time,
-movement).
+**Bots:** if there aren't 6 fighters, bots join the match. They look like
+normal Roblox players: each one wears a random outfit from the Roblox catalog
+(shirt, pants, hair, sometimes a hat or glasses, and a skin tone) and walks,
+runs and jumps with the normal Roblox animations. Each one gets a random
+loadout and a random skill level (aim, reaction time, movement). Change what
+they wear in `src/server/BotOutfits.luau`.
 
 **Matches:** between matches you wait in the lobby, where a menu pops up to
 vote for the map and game mode. Matches are 2.5 minutes of free-for-all, and
@@ -102,12 +109,31 @@ All the numbers are in plain files you can edit:
 - `src/shared/GameConfig.luau`: match length, kills to win, health (`MaxHealth`), how fast health comes back (`RegenDelay`, `RegenPerSecond`), a single `DamageMultiplier` that makes every weapon stronger or weaker, coin rewards, bot count and skill, movement speeds (including crouch and lying down), the sugar packet (`Sugar`), and the field of view.
 - `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, damage falloff, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
 - `src/shared/WeaponLooks.luau`: what each food weapon looks like (built from simple shapes) and where it sits on your screen in first person (`Hold`).
+- `src/server/BotOutfits.luau`: the catalog clothes, hair and hats bots wear.
 - `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors.
 - `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
+
+### Your own models (made in Studio, by Ropilot, or from the Creator Store)
+
+Rojo only manages the code folders, so models go in a folder Rojo never
+touches: **ReplicatedStorage > FoodFightModels**. Save the place (Ctrl+S)
+after changing it, because these models live in your place file, not in the
+code.
+
+- **FoodFightModels > Weapons**: a Model named exactly like a weapon (for
+  example `Cheeseburger`) replaces that weapon's shape-built look everywhere:
+  in first person, in everyone's hands, when thrown and as a trap. Add
+  Attachments named `Grip` (where the right hand holds it, front facing
+  forward), `Muzzle` (where shots come out) and `Support` (left hand). A
+  `Scale` attribute resizes it. Scripts inside are removed.
+- **FoodFightModels > Maps > (map name)**: extra models copied into that map
+  every time it's built (for example `Food Court`, `Pizza Kitchen`,
+  `Rooftop Diner`, or `Lobby`). Place them around (0, 0, 0), where the maps
+  are built.
 
 ## Setting up (first time only, Windows)
 

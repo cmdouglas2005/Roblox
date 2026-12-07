@@ -1,5 +1,7 @@
 -- MapKit: small helpers the map builders share.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local MapKit = {}
 
 MapKit.FLOOR_Y = 1 -- the top of every map's floor
@@ -152,6 +154,31 @@ function MapKit.checkerboard(parent: Instance, halfX: number, halfZ: number, til
 			end
 		end
 	end
+end
+
+-- Extra models for a map, made in Studio (by you or Ropilot) instead of in
+-- code: everything in ReplicatedStorage > FoodFightModels > Maps > <map name>
+-- is copied into the map each time it's built. Rojo never touches that
+-- folder; save the place after changing it (Ctrl+S).
+-- Place them around (0, 0, 0), where every map (and the lobby) is built.
+-- Scripts inside are removed, and every part is anchored.
+function MapKit.addExtras(parent: Instance, mapName: string)
+	local root = ReplicatedStorage:FindFirstChild("FoodFightModels")
+	local maps = root and root:FindFirstChild("Maps")
+	local extras = maps and maps:FindFirstChild(mapName)
+	if not extras then
+		return
+	end
+	local copy = extras:Clone()
+	for _, descendant in copy:GetDescendants() do
+		if descendant:IsA("LuaSourceContainer") then
+			descendant:Destroy()
+		elseif descendant:IsA("BasePart") then
+			descendant.Anchored = true
+		end
+	end
+	copy.Name = "Extras"
+	copy.Parent = parent
 end
 
 return MapKit

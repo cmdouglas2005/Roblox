@@ -2,9 +2,10 @@
 -- Locks the camera to first person, aims from the middle of the screen,
 -- draws your shots the instant you click, and tells the server you fired.
 --   Click            fire
---   1-4 or scroll    switch weapons
+--   1-3 or scroll    switch weapons (Primary, Secondary, Melee)
 --   R                reload
 --   Right-click      zoom (sniper)
+--   G                throw a grenade (or drop a trap)
 --   H                pour a sugar packet into your mouth to heal
 
 local ContextActionService = game:GetService("ContextActionService")
@@ -25,12 +26,15 @@ local fireWeapon = remotes:WaitForChild("FireWeapon") :: RemoteEvent
 local knockback = remotes:WaitForChild("Knockback") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("Reload") :: RemoteEvent
 local useSugar = remotes:WaitForChild("UseSugar") :: RemoteEvent
+local throwGrenade = remotes:WaitForChild("ThrowGrenade") :: RemoteEvent
 
 local player = Players.LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 local Sugar = GameConfig.Sugar
 local SCOPED_SENSITIVITY = 0.35 -- slower aiming while zoomed in
+local THROW_TIME = 0.5 -- how long the throw takes (you can't shoot meanwhile)
+local THROW_RELEASE = 0.22 -- seconds after pressing G that the food leaves your hand
 
 local holdingFire = false
 local lastFired: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -230,6 +234,9 @@ local function tryFire(tool: Tool)
 	if not stats or tool:GetAttribute("Reloading") then
 		return
 	end
+	if os.clock() < FpsState.throwingUntil then
+		return -- your hand is busy throwing
+	end
 	if FpsState.pouring then
 		cancelSugar() -- shooting stops the pour
 	end
@@ -264,11 +271,49 @@ local function setZoom(on: boolean)
 	UserInputService.MouseDeltaSensitivity = if on then SCOPED_SENSITIVITY else 1
 end
 
+---------------------------------------------------------------- Throwing (G)
+
+local lastThrow = 0
+local function throw()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local name = character:GetAttribute("ThrowableName")
+	local count = character:GetAttribute("Throwables")
+	if typeof(name) ~= "string" or typeof(count) ~= "number" or count <= 0 then
+		ClientVfx.sound("rbxasset://sounds/electronicpingshort.wav", nil, 0.25, 0.5) -- none left
+		return
+	end
+	local stats = WeaponConfig.getStats(name, (character:GetAttribute("ThrowableRarity") :: number?) or 1)
+	if not stats then
+		return
+	end
+	local now = os.clock()
+	if now - lastThrow < math.max(stats.Cooldown or 0.8, THROW_TIME) or now < FpsState.throwingUntil then
+		return
+	end
+	lastThrow = now
+	cancelSugar()
+	setZoom(false)
+	FpsState.throwingUntil = now + THROW_TIME
+	Viewmodel.throwFood(stats, THROW_TIME, THROW_RELEASE)
+	task.delay(THROW_RELEASE, function()
+		local stillAlive = humanoid.Health > 0 and humanoid:IsDescendantOf(workspace)
+		if stillAlive then
+			throwGrenade:FireServer(getAimPoint(stats.Range or 200))
+			ClientVfx.sound(stats.Sound, nil, 0.5, 1)
+			CameraFx.kick(0.6, 0)
+		end
+	end)
+end
+
 ---------------------------------------------------------------- Equipping
 
 local function onToolEquipped(tool: Tool)
 	local stats = statsOf(tool)
-	if not stats then
+	if not stats or FpsState.tool == tool then
 		return
 	end
 	cancelSugar()
@@ -340,6 +385,7 @@ local function onCharacterAdded(character: Model)
 	FpsState.tool = nil
 	FpsState.ammo = nil
 	FpsState.pouring = false
+	FpsState.throwingUntil = 0
 	Viewmodel.setTool(nil)
 	setZoom(false)
 	character.ChildAdded:Connect(function(child)
@@ -347,6 +393,12 @@ local function onCharacterAdded(character: Model)
 			onToolEquipped(child)
 		end
 	end)
+	-- The server may have put your Primary in your hands already
+	for _, child in character:GetChildren() do
+		if child:IsA("Tool") then
+			onToolEquipped(child)
+		end
+	end
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	humanoid.Died:Connect(function()
 		holdingFire = false
@@ -364,7 +416,7 @@ end
 
 local function slotIndex(tool: Tool): number
 	local slot = tool:GetAttribute("Slot")
-	return table.find(WeaponConfig.Slots, slot) or 99
+	return table.find(WeaponConfig.HotbarSlots, slot) or 99
 end
 
 local function myToolsInOrder(): { Tool }
@@ -450,6 +502,16 @@ ContextActionService:BindAction("Sugar", function(_, state: Enum.UserInputState)
 end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
 ContextActionService:SetTitle("Sugar", "Sugar")
 ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
+
+-- G (or the Throw button on phones, or D-pad right) throws your grenade
+ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		throw()
+	end
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
+ContextActionService:SetTitle("Throw", "Throw")
+ContextActionService:SetPosition("Throw", UDim2.new(1, -240, 1, -160))
 
 -- The server asks us to push our own character (from explosions, bonks and slips)
 knockback.OnClientEvent:Connect(function(velocity: Vector3)

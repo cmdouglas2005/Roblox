@@ -1,5 +1,7 @@
 -- BotService: computer players that fill matches when there aren't enough
--- real players. Each bot gets a random loadout and a random skill level.
+-- real players. Each bot gets a random loadout, a random skill level and a
+-- random Roblox outfit (see BotOutfits), and moves with the normal Roblox
+-- walk, run, jump and fall animations.
 --
 -- Skill (0 to 1) changes how a bot plays:
 --   aim       how close its shots land to where it's aiming
@@ -9,12 +11,14 @@
 local Debris = game:GetService("Debris")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponConfig)
 local StatusRules = require(game:GetService("ReplicatedStorage").Shared.StatusRules)
 local CombatService = require(script.Parent.CombatService)
 local WeaponFactory = require(script.Parent.WeaponFactory)
+local BotOutfits = require(script.Parent.BotOutfits)
 local Lobby = require(script.Parent.Lobby)
 
 local BotService = {}
@@ -33,14 +37,14 @@ type BotInfo = {
 	Name: string,
 	Skill: number,
 	Loadout: { { Name: string, Rarity: number } },
-	ShirtColor: Color3,
-	SkinColor: Color3,
+	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
 }
 
 local botInfo: { [string]: BotInfo } = {}
 local stashes: { [Model]: Folder } = {}
 local stashFolder: Folder
 
+-- One random weapon for each slot: Primary, Secondary, Melee and a throwable
 local function randomLoadout(): { { Name: string, Rarity: number } }
 	local bySlot: { [string]: { string } } = {}
 	for name, weapon in WeaponConfig.Weapons do
@@ -51,6 +55,7 @@ local function randomLoadout(): { { Name: string, Rarity: number } }
 	for _, slot in WeaponConfig.Slots do
 		local options = bySlot[slot]
 		if options and #options > 0 then
+			table.sort(options) -- same order every time, so random picks are fair
 			table.insert(loadout, { Name = options[math.random(1, #options)], Rarity = math.random(1, 3) })
 		end
 	end
@@ -71,36 +76,138 @@ local function unusedName(): string
 	return options[math.random(1, #options)]
 end
 
+-- A normal Roblox character wearing the bot's outfit
 local function buildCharacter(info: BotInfo): Model
-	local description = Instance.new("HumanoidDescription")
-	description.HeadColor = info.SkinColor
-	description.LeftArmColor = info.SkinColor
-	description.RightArmColor = info.SkinColor
-	description.TorsoColor = info.ShirtColor
-	description.LeftLegColor = info.ShirtColor:Lerp(Color3.new(0, 0, 0), 0.4)
-	description.RightLegColor = info.ShirtColor:Lerp(Color3.new(0, 0, 0), 0.4)
-	local model = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
+	if not info.Outfit then
+		info.Outfit = BotOutfits.randomDescription()
+	end
+	local ok, result = pcall(function()
+		return Players:CreateHumanoidModelFromDescription((info.Outfit :: HumanoidDescription):Clone(), Enum.HumanoidRigType.R15)
+	end)
+	local model: Model
+	if ok then
+		model = result
+	else
+		-- Roblox couldn't load the clothes (for example no internet in Studio)
+		warn("A bot's outfit didn't load, so it gets plain clothes: " .. tostring(result))
+		info.Outfit = BotOutfits.plainDescription()
+		model = Players:CreateHumanoidModelFromDescription((info.Outfit :: HumanoidDescription):Clone(), Enum.HumanoidRigType.R15)
+	end
 	model.Name = info.Name
 
-	-- A chef hat so bots are easy to spot
-	local head = model:FindFirstChild("Head") :: BasePart?
-	if head then
-		local hat = Instance.new("Part")
-		hat.Name = "ChefHat"
-		hat.Shape = Enum.PartType.Cylinder
-		hat.Size = Vector3.new(1.4, 1.3, 1.3)
-		hat.Color = Color3.new(1, 1, 1)
-		hat.CanCollide = false
-		hat.CanQuery = false
-		hat.Massless = true
-		hat.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + 0.6, 0) * CFrame.Angles(0, 0, math.rad(90))
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = head
-		weld.Part1 = hat
-		weld.Parent = hat
-		hat.Parent = model
+	-- The server animates bots (see animate below), so the usual player
+	-- animation script isn't needed
+	local animateScript = model:FindFirstChild("Animate")
+	if animateScript then
+		animateScript:Destroy()
+	end
+
+	-- Hats and hair shouldn't block shots
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant:FindFirstAncestorOfClass("Accessory") then
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+		end
 	end
 	return model
+end
+
+---------------------------------------------------------------- Animations
+
+-- The standard Roblox R15 animations (the same ones players use)
+local ANIMATIONS = {
+	Idle = "rbxassetid://507766666",
+	Walk = "rbxassetid://507777826",
+	Run = "rbxassetid://507767714",
+	Jump = "rbxassetid://507765000",
+	Fall = "rbxassetid://507767968",
+	Climb = "rbxassetid://507765644",
+	Hold = "rbxassetid://507768375", -- right arm out, holding a weapon
+}
+
+-- Plays walk, run, jump and fall to match how the bot is moving. Animations
+-- started on the server show up for every player.
+local function animate(model: Model, humanoid: Humanoid)
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = humanoid
+	end
+	local tracks: { [string]: AnimationTrack } = {}
+	for name, id in ANIMATIONS do
+		local animation = Instance.new("Animation")
+		animation.AnimationId = id
+		local ok, track = pcall(function()
+			return (animator :: Animator):LoadAnimation(animation)
+		end)
+		if ok and track then
+			track.Priority = if name == "Hold"
+				then Enum.AnimationPriority.Action
+				elseif name == "Idle" then Enum.AnimationPriority.Idle
+				else Enum.AnimationPriority.Movement
+			track.Looped = name ~= "Jump"
+			tracks[name] = track
+		end
+	end
+
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local current: AnimationTrack? = nil
+	local function play(name: string, fade: number, speed: number?)
+		local track = tracks[name]
+		if not track then
+			return
+		end
+		if current ~= track then
+			if current then
+				current:Stop(fade)
+			end
+			track:Play(fade)
+			current = track
+		end
+		if speed then
+			track:AdjustSpeed(speed)
+		end
+	end
+
+	local connection: RBXScriptConnection
+	connection = RunService.Heartbeat:Connect(function()
+		if not model.Parent or humanoid.Health <= 0 or not root then
+			connection:Disconnect()
+			for _, track in tracks do
+				track:Stop(0.2)
+			end
+			return
+		end
+		local state = humanoid:GetState()
+		local velocity = root.AssemblyLinearVelocity
+		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		if state == Enum.HumanoidStateType.Jumping then
+			play("Jump", 0.1)
+		elseif state == Enum.HumanoidStateType.Freefall then
+			play("Fall", 0.3)
+		elseif state == Enum.HumanoidStateType.Climbing then
+			play("Climb", 0.1, math.max(math.abs(velocity.Y) / 12, 0.1))
+		elseif humanoid.PlatformStand then
+			play("Idle", 0.2) -- slipped over
+		elseif speed > 10 then
+			play("Run", 0.2, math.clamp(speed / 16, 0.6, 1.6))
+		elseif speed > 0.75 then
+			play("Walk", 0.2, math.clamp(speed / 8, 0.5, 1.5))
+		else
+			play("Idle", 0.25)
+		end
+
+		-- Arm out while holding a weapon
+		local hold = tracks.Hold
+		if hold then
+			local holding = model:FindFirstChildOfClass("Tool") ~= nil
+			if holding and not hold.IsPlaying then
+				hold:Play(0.1)
+			elseif not holding and hold.IsPlaying then
+				hold:Stop(0.1)
+			end
+		end
+	end)
 end
 
 local function canSee(fromModel: Model, from: Vector3, target: Model, to: Vector3): boolean
@@ -142,6 +249,10 @@ local function think(model: Model, info: BotInfo)
 		return tool
 	end
 	equip("Primary")
+
+	local throwableName = model:GetAttribute("ThrowableName")
+	local throwable = if typeof(throwableName) == "string" then WeaponConfig.Weapons[throwableName] else nil
+	local nextThrowCheck = 0
 
 	local target: Model? = nil
 	local seenSince = 0
@@ -188,12 +299,28 @@ local function think(model: Model, info: BotInfo)
 			local targetHead = target:FindFirstChild("Head") :: BasePart?
 			local distance = bestVisibleDist
 
+			-- Now and then throw a grenade at someone in the middle distance
+			-- (or drop a trap when they get close), aiming high so it arcs
+			-- onto them
+			if throwable and now >= nextThrowCheck and (model:GetAttribute("Throwables") or 0) > 0 and now - seenSince >= reaction then
+				nextThrowCheck = now + 1
+				local inRange = if throwable.Kind == "trap" then distance < 15 else distance > 20 and distance < 60
+				if inRange and math.random() < 0.12 + skill * 0.25 then
+					local flightTime = distance / (throwable.Speed or 70)
+					local gravity = workspace.Gravity * (throwable.GravityScale or 1)
+					local drop = math.max(0, 0.5 * gravity * flightTime * flightTime - 12 * flightTime)
+					local miss = aimError * (distance / 50)
+					local lob = targetRoot.Position
+						+ Vector3.new(0, drop, 0)
+						+ Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2 * miss
+					CombatService.throw(attacker, lob)
+				end
+			end
+
 			-- Choose a weapon for the distance
 			local tool: Tool?
 			if distance < 8 and tools.Melee then
 				tool = equip("Melee")
-			elseif distance > 20 and distance < 60 and tools.Throwable and (tools.Throwable:GetAttribute("Ammo") or 0) > 0 and math.random() < 0.02 + skill * 0.03 then
-				tool = equip("Throwable")
 			else
 				local primary = tools.Primary
 				local primaryEmpty = primary and (primary:GetAttribute("Ammo") or 1) <= 0
@@ -287,6 +414,12 @@ local function spawnBot(info: BotInfo)
 	end
 	model:PivotTo(RoundService.pickSpawn(model))
 	model.Parent = botsFolder
+	if rootPart then
+		-- The server moves bots itself (smoother than handing them to a player)
+		pcall(function()
+			(rootPart :: BasePart):SetNetworkOwner(nil)
+		end)
+	end
 
 	-- Weapons wait in a folder until the bot equips one
 	local stash = Instance.new("Folder")
@@ -297,10 +430,16 @@ local function spawnBot(info: BotInfo)
 		stashes[model] = nil
 		stash:Destroy()
 	end)
+	-- Hotbar weapons wait in the stash; grenades are carried (thrown with CombatService.throw)
 	for _, item in info.Loadout do
-		local tool = WeaponFactory.build(item.Name, item.Rarity)
-		if tool then
-			tool.Parent = stash
+		local weapon = WeaponConfig.Weapons[item.Name]
+		if weapon and weapon.Slot == "Throwable" then
+			CombatService.giveThrowables(model, item.Name, item.Rarity)
+		else
+			local tool = WeaponFactory.build(item.Name, item.Rarity)
+			if tool then
+				tool.Parent = stash
+			end
 		end
 	end
 
@@ -316,6 +455,7 @@ local function spawnBot(info: BotInfo)
 		end)
 	end)
 
+	animate(model, humanoid)
 	task.spawn(think, model, info)
 end
 
@@ -326,8 +466,7 @@ function BotService.fill(count: number)
 			Name = unusedName(),
 			Skill = GameConfig.BotSkill.Min + math.random() * (GameConfig.BotSkill.Max - GameConfig.BotSkill.Min),
 			Loadout = randomLoadout(),
-			ShirtColor = Color3.fromHSV(math.random(), 0.6, 0.9),
-			SkinColor = Color3.fromHSV(0.08, 0.3 + math.random() * 0.4, 0.5 + math.random() * 0.5),
+			Outfit = nil,
 		}
 		botInfo[info.Name] = info
 		active[info.Name] = true

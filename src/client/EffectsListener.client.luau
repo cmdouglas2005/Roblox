@@ -13,6 +13,7 @@ local handlers: { [string]: (...any) -> () } = {
 	splat = ClientVfx.splat :: any,
 	explosion = ClientVfx.explosion :: any,
 	bonk = ClientVfx.bonk :: any,
+	sound = ClientVfx.sound :: any,
 	projectileStart = ClientVfx.projectileStart :: any,
 	projectileEnd = ClientVfx.projectileEnd :: any,
 }

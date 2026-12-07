@@ -93,6 +93,8 @@ function Lobby.build()
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = model
 
+	MapKit.addExtras(model, "Lobby") -- models made in Studio for the lobby
+
 	model.WorldPivot = CFrame.new() -- so moving the pivot moves everything by exactly Lobby.Origin
 	model:PivotTo(CFrame.new(Lobby.Origin))
 end

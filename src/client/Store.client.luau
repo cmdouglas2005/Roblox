@@ -301,7 +301,7 @@ for _, slot in WeaponConfig.Slots do
 	local button = UiKit.button({
 		Size = UDim2.fromOffset(150, 36),
 		BackgroundColor3 = UiKit.Card,
-		Text = slot,
+		Text = if slot == "Throwable" then "Throwable (G)" else slot,
 		TextSize = 18,
 		Parent = tabs,
 	})

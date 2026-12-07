@@ -19,7 +19,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local Maps = require(script.Parent.Maps)
+local MapKit = require(script.Parent.Maps.MapKit)
 local Lobby = require(script.Parent.Lobby)
 local Pickups = require(script.Parent.Pickups)
 local DataService = require(script.Parent.DataService)
@@ -157,13 +159,30 @@ function RoundService.pickSpawn(forModel: Model?): CFrame
 	return CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
 end
 
-local function giveLoadout(player: Player)
+-- Primary, Secondary and Melee go in the hotbar (keys 1-3), and you start
+-- with the Primary in your hands. The throwable isn't in the hotbar: you
+-- carry a few and throw them with G.
+local function giveLoadout(player: Player, character: Model)
 	local backpack = player:WaitForChild("Backpack")
+	local primary: Tool? = nil
+	CombatService.giveThrowables(character, nil)
 	for _, item in DataService.getLoadout(player) do
-		local tool = WeaponFactory.build(item.Name, item.Rarity)
-		if tool then
-			tool.Parent = backpack
+		local weapon = WeaponConfig.Weapons[item.Name]
+		if weapon.Slot == "Throwable" then
+			CombatService.giveThrowables(character, item.Name, item.Rarity)
+		elseif table.find(WeaponConfig.HotbarSlots, weapon.Slot) then
+			local tool = WeaponFactory.build(item.Name, item.Rarity)
+			if tool then
+				tool.Parent = backpack
+				if weapon.Slot == "Primary" then
+					primary = tool
+				end
+			end
 		end
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if primary and humanoid and humanoid.Health > 0 then
+		humanoid:EquipTool(primary)
 	end
 end
 
@@ -193,7 +212,7 @@ local function onCharacterAdded(player: Player, character: Model)
 			return
 		end
 		character:PivotTo(RoundService.pickSpawn(character))
-		giveLoadout(player)
+		giveLoadout(player, character)
 
 		local shield = Instance.new("ForceField")
 		shield.Parent = character
@@ -342,6 +361,7 @@ local function loadMap(map)
 	folder.Parent = workspace
 
 	local info = map.build(folder)
+	MapKit.addExtras(folder, map.Name) -- models made in Studio for this map
 	currentSpawns = info.Spawns or {}
 	Pickups.setup(folder, info.Pickups or {})
 	Graphics.applyLighting(map.Lighting)

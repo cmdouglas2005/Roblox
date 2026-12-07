@@ -12,6 +12,7 @@ local FpsState = {
 	pouring = false, -- pouring a sugar packet
 	pourStarted = 0, -- os.clock() when the pour started
 	cancelSugar = nil :: (() -> ())?, -- set by WeaponClient
+	throwingUntil = 0, -- os.clock() when your grenade throw (G) finishes
 }
 
 return FpsState

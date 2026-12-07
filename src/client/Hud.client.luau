@@ -3,7 +3,8 @@
 --           kill banner, sniper scope, status warnings, sugar pouring bar
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
 --   Corners: health, coins, ammo, round timer, kill feed, scores, controls
---   Bottom: the sugar packet ability (H) and its cooldown
+--   Bottom: the sugar packet ability (H) and its cooldown, and how many
+--           grenades (or traps) you have left to throw with G
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -391,7 +392,7 @@ end)
 local sugarBox = box({
 	Size = UDim2.fromOffset(74, 74),
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -20),
+	Position = UDim2.new(0.5, -44, 1, -20),
 	BackgroundColor3 = Color3.fromRGB(255, 245, 250),
 	BackgroundTransparency = 0.1,
 })
@@ -447,6 +448,70 @@ local sugarTime = label({
 })
 local sugarWasReady = true
 
+---------------------------------------------------------------- Grenades (bottom middle, next to sugar)
+
+local GRENADE_ORANGE = Color3.fromRGB(255, 170, 60)
+local grenadeBox = box({
+	Size = UDim2.fromOffset(74, 74),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 44, 1, -20),
+	BackgroundColor3 = Color3.fromRGB(255, 248, 238),
+	BackgroundTransparency = 0.1,
+})
+corner(grenadeBox, UDim.new(0, 14))
+local grenadeStroke = outlineStroke(grenadeBox, 3, GRENADE_ORANGE)
+local grenadeIcon = box({
+	Size = UDim2.fromOffset(34, 34),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.42),
+	BackgroundColor3 = Color3.fromRGB(120, 60, 40),
+	Parent = grenadeBox,
+})
+corner(grenadeIcon, UDim.new(0.5, 0))
+local grenadeIconStroke = outlineStroke(grenadeIcon, 3, Color3.fromRGB(200, 40, 30))
+local grenadeName = label({
+	Size = UDim2.new(1, -4, 0, 16),
+	Position = UDim2.new(0, 2, 1, -18),
+	Text = "",
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = Color3.fromRGB(190, 110, 30),
+	TextStrokeTransparency = 1,
+	Parent = grenadeBox,
+})
+local grenadeKey = label({
+	Size = UDim2.fromOffset(22, 22),
+	Position = UDim2.fromOffset(-6, -6),
+	BackgroundTransparency = 0,
+	BackgroundColor3 = Color3.fromRGB(40, 35, 45),
+	Text = "G",
+	TextSize = 15,
+	TextStrokeTransparency = 1,
+	ZIndex = 3,
+	Parent = grenadeBox,
+})
+corner(grenadeKey, UDim.new(0, 6))
+local grenadeCount = label({
+	Size = UDim2.fromOffset(34, 26),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, 4, 0, -8),
+	Text = "",
+	TextSize = 22,
+	TextStrokeTransparency = 0,
+	ZIndex = 3,
+	Parent = grenadeBox,
+})
+local grenadeShade = box({
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
+	BackgroundTransparency = 0.45,
+	ZIndex = 2,
+	Visible = false,
+	Parent = grenadeBox,
+})
+corner(grenadeShade, UDim.new(0, 14))
+local lastGrenadeCount = -1
+
 ---------------------------------------------------------------- Weapon and ammo (bottom right)
 
 local weaponLabel = label({
@@ -474,9 +539,9 @@ label({
 	TextSize = 15,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	TextTransparency = 0.2,
-	Text = "1-4 or scroll: weapons   Click: fire   R: reload   Right-click: zoom\n"
-		.. "Shift: dash   Hold C/Ctrl: crouch (slide when running)   Z: lie down\n"
-		.. "Space in air: double jump   H: sugar heal   B: store (lobby)   V: vote",
+	Text = "1-3 or scroll: weapons   Click: fire   R: reload   Right-click: zoom\n"
+		.. "G: throw grenade   H: sugar heal   Shift: dash   Space in air: double jump\n"
+		.. "Hold C/Ctrl: crouch (slide when running)   Z: lie down   B: store (lobby)   V: vote",
 })
 
 ---------------------------------------------------------------- Every frame
@@ -614,6 +679,33 @@ local function updateFrame(dt: number)
 	if FpsState.pouring then
 		pourFill.Size = UDim2.fromScale(math.clamp((now - FpsState.pourStarted) / GameConfig.Sugar.PourTime, 0, 1), 1)
 	end
+
+	-- Grenades left
+	local throwableName = if character then character:GetAttribute("ThrowableName") else nil
+	local throwables = if character then (character:GetAttribute("Throwables") :: number?) or 0 else 0
+	grenadeBox.Visible = alive and typeof(throwableName) == "string"
+	if grenadeBox.Visible then
+		local weapon = WeaponConfig.Weapons[throwableName :: string]
+		local look = weapon and weapon.Look
+		grenadeIcon.BackgroundColor3 = (look and look.Color) or GRENADE_ORANGE
+		grenadeIconStroke.Color = (look and look.Accent) or Color3.fromRGB(60, 40, 30)
+		grenadeName.Text = string.upper(throwableName :: string)
+		grenadeCount.Text = "x" .. throwables
+		grenadeCount.TextColor3 = if throwables > 0 then WHITE else Color3.fromRGB(255, 90, 80)
+		grenadeShade.Visible = throwables <= 0
+		grenadeStroke.Color = if throwables > 0 then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
+		if throwables < lastGrenadeCount then
+			-- Just threw one: a little squash
+			local pop = Instance.new("UIScale")
+			pop.Scale = 0.85
+			pop.Parent = grenadeBox
+			tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+			task.delay(0.3, function()
+				pop:Destroy()
+			end)
+		end
+	end
+	lastGrenadeCount = throwables
 
 	-- Weapon name and ammo
 	local tool = FpsState.tool

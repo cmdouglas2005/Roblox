@@ -56,6 +56,10 @@ function Vfx.bonk(position: Vector3)
 	send(nil, "bonk", position)
 end
 
+function Vfx.sound(except: Player?, soundId: string, position: Vector3, volume: number?)
+	send(except, "sound", soundId, position, volume)
+end
+
 -- Flying things (rockets, grenades): each computer moves its own copy
 function Vfx.projectileStart(id: number, position: Vector3, velocity: Vector3, gravityScale: number, weaponName: string, lifetime: number)
 	send(nil, "projectileStart", id, position, velocity, gravityScale, weaponName, lifetime)
