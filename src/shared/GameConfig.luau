@@ -56,6 +56,13 @@ local GameConfig = {
 	SodaHeal = 35, -- health from a soda pickup
 	SodaRespawnTime = 15, -- seconds before a soda comes back
 
+	-- Where the lobby (a giant 80s food court) is in the world. Anyone closer
+	-- than Radius studs to Origin is in the lobby room.
+	Lobby = {
+		Origin = Vector3.new(0, 0, 600),
+		Radius = 150,
+	},
+
 	-- How players move. Bigger numbers = faster.
 	Movement = {
 		WalkSpeed = 22, -- normal running speed (Roblox's default is 16)

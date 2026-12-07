@@ -663,8 +663,12 @@ end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
 ContextActionService:SetTitle("Sugar", "Sugar")
 ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
 
--- E (or the Throw button on phones, or D-pad right) uses your ability
+-- E (or the Throw button on phones, or D-pad right) uses your ability.
+-- In the lobby E is left for the walk-up prompts (Store and Loadout).
 ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
+	if not inArena() then
+		return Enum.ContextActionResult.Pass
+	end
 	if state == Enum.UserInputState.Begin then
 		throw()
 	end

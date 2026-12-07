@@ -1,5 +1,6 @@
 -- Store: buy food weapons, upgrade their rarity, and equip them.
--- Open it with the Store button or the B key, while you're in the lobby
+-- Open it with the Store button, the B key, or by walking up to a
+-- restaurant in the lobby and pressing E, while you're in the lobby
 -- (between matches, or after going back to the lobby when you're eaten).
 -- Weapons are sorted into tabs (Primary, Secondary, Melee) and pages
 -- (Assault Rifles, SMGs, ...). Each page has a free starter.
@@ -7,6 +8,7 @@
 -- in the Loadout menu (L).
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -417,6 +419,12 @@ openButton.MouseButton1Click:Connect(function()
 end)
 closeButton.MouseButton1Click:Connect(function()
 	setOpen(false)
+end)
+-- The restaurants in the lobby have a "Shop for weapons" prompt (see server/Lobby)
+ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+	if prompt:GetAttribute("Opens") == "Store" then
+		setOpen(true)
+	end
 end)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == Enum.KeyCode.B then

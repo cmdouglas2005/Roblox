@@ -353,7 +353,7 @@ local function think(model: Model, info: BotInfo)
 			if other ~= model and (myTeam == nil or CombatService.teamOf(other) ~= myTeam) then
 				local otherRoot = other:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local otherHumanoid = other:FindFirstChildOfClass("Humanoid")
-				if otherRoot and otherHumanoid and otherHumanoid.Health > 0 and (otherRoot.Position - Lobby.Origin).Magnitude > 100 then
+				if otherRoot and otherHumanoid and otherHumanoid.Health > 0 and (otherRoot.Position - Lobby.Origin).Magnitude > Lobby.Radius then
 					local distance = (otherRoot.Position - root.Position).Magnitude
 					if distance < bestAnyDist then
 						bestAny, bestAnyDist = other, distance

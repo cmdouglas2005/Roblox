@@ -365,7 +365,7 @@ end
 -- True if this character is in the lobby room (not out on a map)
 local function inLobbyRoom(character: Model): boolean
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	return root ~= nil and (root.Position - Lobby.Origin).Magnitude < 100
+	return root ~= nil and (root.Position - Lobby.Origin).Magnitude < Lobby.Radius
 end
 
 local function onPlayerAdded(player: Player)

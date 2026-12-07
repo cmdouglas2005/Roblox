@@ -8,15 +8,26 @@ and pick perks like double jump and dash.
 
 ## What's in the game
 
-**The lobby:** everyone waits here between matches, in third person so you
+**The lobby:** a giant 80s retro food court, with a checkered floor, neon
+signs, palm trees, a big fountain under a skylight, a sunset mural, an arcade
+and a diner corner. Everyone waits here between matches, in third person so you
 can see your character. A menu pops up to vote for the next map (one vote
 each; click another map to move your vote). Keep it open to play the next
 match. Close it with the X or **V** to stay in the lobby instead (to shop,
 change your loadout or practice): the match starts without you, and you can
 join it any time with **PLAY** (or **P**). The PLAY NEXT MATCH button (or
 **V**) brings the vote menu back. If nobody has the vote menu open when the
-countdown ends, the lobby waits until someone does. The boxes along the sides
-are for practicing your movement.
+countdown ends, the lobby waits until someone does.
+
+Walk up to any restaurant counter (or the pretzel cart) and press **E** to
+open the Store, or to the lockers by the doors to open your Loadout (**B** and
+**L** still work from anywhere in the lobby). The restaurants are 80s takes
+on the weapon brands (sushi, noodles, pizza, burgers, tacos, boba, fried
+chicken, ice cream, and the pretzel cart). The HIGH SCORES
+board by the doors lists the highest levels in the server. The JUMP PRACTICE
+boxes by the entrance get taller one by one, for practicing your movement.
+The colors warm up a little while you're in the lobby and go back to normal
+in a match.
 
 **The maps** (picked by vote, or at random if nobody votes):
 
@@ -92,7 +103,7 @@ picture of each of your three weapons, a Primary, a Secondary and a Melee
 with the Primary in your hands.
 
 **Abilities (E):** grenades and traps are free abilities. Pick one in your
-**Loadout** (press **L** or click LOADOUT in the lobby). Press **G** to use
+**Loadout** (press **L** or click LOADOUT in the lobby). Press **E** to use
 it, then it recharges: the box next to the sugar packet shows a picture of it
 and drains while it recharges (Meatball 12 s, Banana Peel 14 s, Slushie 15 s,
 Bubble Gum 16 s, Watermelon 20 s).

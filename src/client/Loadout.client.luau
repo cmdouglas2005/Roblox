@@ -1,12 +1,14 @@
 -- Loadout: pick what you take into a match: a Primary, a Secondary, a
 -- Melee weapon, an Ability (a grenade or trap you use with E, which
 -- recharges) and 2 Perks (passive bonuses, like double jump or faster
--- reloads). Open it with the Loadout button or the L key in the lobby
+-- reloads). Open it with the Loadout button, the L key, or the lockers by
+-- the lobby entrance (press E), while you're in the lobby
 -- (between matches, or after going back to the lobby when you're eaten).
 -- Weapons are sorted into pages (Assault Rifles, SMGs, ...). Each page has a
 -- free starter; buy the rest in the Store (B). Abilities and perks are free.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -527,6 +529,12 @@ openButton.MouseButton1Click:Connect(function()
 end)
 closeButton.MouseButton1Click:Connect(function()
 	setOpen(false)
+end)
+-- The lockers in the lobby have a "Change loadout" prompt (see server/Lobby)
+ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+	if prompt:GetAttribute("Opens") == "Loadout" then
+		setOpen(true)
+	end
 end)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == Enum.KeyCode.L then
