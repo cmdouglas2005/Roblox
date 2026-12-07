@@ -1,5 +1,6 @@
 -- Store: buy food weapons, upgrade their rarity, and pick your loadout.
--- Open it with the Store button or the B key. Changes apply on your next life.
+-- Open it with the Store button or the B key, only while you're in the
+-- lobby between matches. Changes apply on your next life.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -311,10 +312,51 @@ for _, slot in WeaponConfig.Slots do
 	end)
 end
 
+-- The store only opens in the lobby (between matches)
+local function inLobby(): boolean
+	return ReplicatedStorage:GetAttribute("RoundState") == "Intermission"
+end
+
+local toast = UiKit.text({
+	Size = UDim2.fromOffset(420, 34),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.42),
+	TextSize = 24,
+	TextColor3 = UiKit.Accent,
+	TextStrokeTransparency = 0.2,
+	Text = "The store opens in the lobby between matches",
+	Visible = false,
+	Parent = gui,
+})
+local toastToken = 0
+local function showToast()
+	toastToken += 1
+	local token = toastToken
+	toast.Visible = true
+	task.delay(1.8, function()
+		if toastToken == token then
+			toast.Visible = false
+		end
+	end)
+end
+
 local function setOpen(open: boolean)
+	if open and not inLobby() then
+		showToast()
+		open = false
+	end
 	panel.Visible = open
 	refresh()
 end
+
+local function onRoundState()
+	openButton.Visible = inLobby()
+	if not inLobby() and panel.Visible then
+		setOpen(false)
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(onRoundState)
+onRoundState()
 
 openButton.MouseButton1Click:Connect(function()
 	setOpen(not panel.Visible)

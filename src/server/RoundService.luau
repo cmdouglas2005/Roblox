@@ -169,6 +169,12 @@ end
 
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local rootPart = character:WaitForChild("HumanoidRootPart", 5)
+	if rootPart and rootPart:IsA("BasePart") then
+		-- The invisible box around the body shouldn't count as a hit. Only the
+		-- visible body does (matters when someone crouches or lies down).
+		rootPart.CanQuery = false
+	end
 	humanoid.MaxHealth = GameConfig.MaxHealth
 	humanoid.Health = GameConfig.MaxHealth
 	humanoid.WalkSpeed = GameConfig.Movement.WalkSpeed

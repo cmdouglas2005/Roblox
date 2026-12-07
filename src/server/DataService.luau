@@ -135,6 +135,9 @@ end
 --   "Upgrade" move a weapon you own up one rarity
 --   "Equip"   put a weapon you own in its loadout slot
 function DataService.storeAction(player: Player, action: string, weaponName: string): (boolean, string)
+	if ReplicatedStorage:GetAttribute("RoundState") ~= "Intermission" then
+		return false, "The store only opens in the lobby."
+	end
 	local data = loaded[player]
 	local weapon = WeaponConfig.Weapons[weaponName]
 	if not data or not weapon then

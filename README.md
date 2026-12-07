@@ -1,9 +1,9 @@
 # Food Fight (working title)
 
 A first-person shooter set in a mall food court where every weapon is food.
-Fast free-for-all: everyone fights everyone. Dash, slide and double jump
-around food-themed maps. Get the most kills before the timer runs out, or be
-the first to 15.
+Fast free-for-all: everyone fights everyone. Dash, slide, crouch, lie down
+and double jump around food-themed maps. Get the most kills before the timer
+runs out, or be the first to 15.
 
 ## What's in the game
 
@@ -24,18 +24,42 @@ Soda cups on some tables give you health back.
 | Key | Move |
 | --- | --- |
 | Shift | Dash in the direction you're moving (works in the air) |
-| C or Ctrl | Slide while running (jump to cancel it) |
-| Space in the air | Double jump |
+| Hold C or Ctrl | Crouch (smaller and harder to hit, but slower). Press it while running to **slide** first, then you stay crouched while you hold it |
+| Z | Lie down (prone): very low to the ground, crawl slowly. Press Z again or Space to get up |
+| Space in the air | Double jump (Space also gets you up, or jumps you out of a slide) |
 
-**Other keys:** 1-4 pick a weapon, click to fire, R reloads, right-click zooms
-(snipers), B opens the store, V hides or shows the vote menu.
+Everyone sees you crouch, lie down and slide, and shots hit where your body
+really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
+
+**Other keys:**
+
+| Key | What it does |
+| --- | --- |
+| Click | Fire |
+| 1-4 or mouse scroll wheel | Switch weapons |
+| R | Reload |
+| Right-click | Zoom (sniper) |
+| H | Sugar packet: pour it into your mouth to heal (see below) |
+| B | Store (only in the lobby) |
+| V | Hide or show the vote menu (lobby) |
+
+**Health:** everyone has 200 health. After 5 seconds without getting hit,
+health slowly comes back by itself. Most guns do less damage far away, so
+each weapon has a range it's best at.
+
+**Sugar packet (H):** press H to pour a sugar packet into your mouth. Pouring
+takes about a second and you can't shoot while you do it (shooting, switching
+weapons, dashing or sliding cancels it). Then you heal 80 health over 3
+seconds, and the ability has an 18 second cooldown, shown in the box at the
+bottom of the screen.
 
 **Weapons and the store:** you carry four weapons: a Primary, a Secondary,
 a Melee and a Throwable. Earn coins from kills (10), finishing a match (15)
 and winning (50), then press **B** to buy new food weapons, equip them, and
 upgrade their rarity (Common, Uncommon, Rare, Epic, Legendary, Mythic). Each
 upgrade adds damage and ammo. Every weapon is made by a food court
-"faction" that gives it a small bonus.
+"faction" that gives it a small bonus. The store only opens in the lobby
+between matches, so nobody changes weapons mid-fight.
 
 First batch of weapons:
 
@@ -47,7 +71,16 @@ First batch of weapons:
 | Throwable | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
 
 Status effects: **Burn** (damage over time), **Slow** (frozen), **Root**
-(stuck in gum), **Slip** (fall over).
+(stuck in gum), **Slip** (fall over). Anyone with an effect glows in its color.
+
+**How it looks and feels:** bright, colorful lighting with glowing tracers,
+cartoon outlines around every fighter, and your own arms (in chef sleeves)
+holding the food in first person. Weapons sway when you turn, bob when you
+run, kick when you fire, tip down when you reload, and tilt when you slide.
+Hits show a hit marker and a damage number (gold for headshots, red for the
+kill), getting hit flashes the screen edges red with an arrow pointing at
+whoever shot you, explosions shake the screen, and dashing or sliding
+widens the view for a moment.
 
 **Bots:** if there aren't 6 fighters, bots with chef hats join the match.
 Each one gets a random loadout and a random skill level (aim, reaction time,
@@ -66,10 +99,13 @@ Without that, everything still works but resets when you stop.
 
 All the numbers are in plain files you can edit:
 
-- `src/shared/GameConfig.luau`: match length, kills to win, health, coin rewards, bot count and skill, movement speeds.
-- `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
+- `src/shared/GameConfig.luau`: match length, kills to win, health (`MaxHealth`), how fast health comes back (`RegenDelay`, `RegenPerSecond`), a single `DamageMultiplier` that makes every weapon stronger or weaker, coin rewards, bot count and skill, movement speeds (including crouch and lying down), the sugar packet (`Sugar`), and the field of view.
+- `src/shared/WeaponConfig.luau`: every weapon (damage, fire rate, ammo, damage falloff, effects, colors, price), plus rarities and factions. Copy a block to add a new weapon and it appears in the store.
+- `src/shared/WeaponLooks.luau`: what each food weapon looks like (built from simple shapes) and where it sits on your screen in first person (`Hold`).
+- `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
 - `src/server/Graphics.luau`: lighting, haze, glow and colors.
+- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 
@@ -129,6 +165,8 @@ and install the one by **Rojo**.)
    It should say it's listening on port 34872.
 
 2. Open **Roblox Studio** and make a new **Baseplate** place (or open the one you saved before).
+   For the best lighting, click **Lighting** in the Explorer and set **Technology** to **Future**
+   (you only need to do this once per place, then save it).
 3. Click the **Plugins** tab, click **Rojo**, then click **Connect**. The scripts appear in
    ServerScriptService, ReplicatedStorage and StarterPlayerScripts.
 4. Press **Play** (or F5). You start in the lobby with the vote menu open. After the vote, the map builds itself and you spawn holding food. Bots join if you're alone.

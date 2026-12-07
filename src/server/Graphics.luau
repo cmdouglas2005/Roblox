@@ -1,19 +1,25 @@
--- Graphics: lighting and post-processing that make everything look nicer.
--- Soft sky haze, a little glow on bright things, warmer colors and sun rays.
+-- Graphics: lighting and post-processing for a bright, colorful, cartoon
+-- arena look: strong sun, crisp shadows, light haze, punchy colors and a
+-- glow on bright things (neon tracers and explosions really pop).
 -- Maps can change any Lighting setting with a "Lighting" table.
+--
+-- For the best look, set Lighting > Technology to "Future" in Studio
+-- (a script can't always change it).
 
 local Lighting = game:GetService("Lighting")
 
 local Graphics = {}
 
 local DEFAULT = {
-	ClockTime = 14,
-	Brightness = 2.5,
-	Ambient = Color3.fromRGB(95, 90, 90),
-	OutdoorAmbient = Color3.fromRGB(150, 140, 135),
+	ClockTime = 13.5,
+	Brightness = 3,
+	ExposureCompensation = 0.1,
+	Ambient = Color3.fromRGB(125, 120, 130),
+	OutdoorAmbient = Color3.fromRGB(170, 165, 175),
 	EnvironmentDiffuseScale = 1,
-	EnvironmentSpecularScale = 1,
-	ShadowSoftness = 0.3,
+	EnvironmentSpecularScale = 0.6,
+	ShadowSoftness = 0.12,
+	GlobalShadows = true,
 }
 
 local function ensure(className: string, name: string): Instance
@@ -37,27 +43,31 @@ function Graphics.setup()
 		(Lighting :: any).Technology = Enum.Technology.Future
 	end)
 
+	-- Light haze so far things fade a little, without hiding enemies
 	local atmosphere = ensure("Atmosphere", "FoodFightAtmosphere") :: Atmosphere
-	atmosphere.Density = 0.3
-	atmosphere.Haze = 1
-	atmosphere.Glare = 0.3
-	atmosphere.Color = Color3.fromRGB(255, 235, 210)
-	atmosphere.Decay = Color3.fromRGB(110, 120, 150)
+	atmosphere.Density = 0.22
+	atmosphere.Offset = 0.1
+	atmosphere.Haze = 0.5
+	atmosphere.Glare = 0.15
+	atmosphere.Color = Color3.fromRGB(255, 240, 225)
+	atmosphere.Decay = Color3.fromRGB(140, 165, 210)
 
+	-- Glow around bright things (neon tracers, explosions, signs)
 	local bloom = ensure("BloomEffect", "FoodFightBloom") :: BloomEffect
-	bloom.Intensity = 0.6
-	bloom.Size = 24
-	bloom.Threshold = 1.6
+	bloom.Intensity = 0.85
+	bloom.Size = 28
+	bloom.Threshold = 1.25
 
+	-- Punchy, saturated cartoon colors
 	local color = ensure("ColorCorrectionEffect", "FoodFightColor") :: ColorCorrectionEffect
-	color.Saturation = 0.18
-	color.Contrast = 0.08
-	color.Brightness = 0.02
-	color.TintColor = Color3.fromRGB(255, 250, 240)
+	color.Saturation = 0.32
+	color.Contrast = 0.14
+	color.Brightness = 0.03
+	color.TintColor = Color3.fromRGB(255, 252, 246)
 
 	local rays = ensure("SunRaysEffect", "FoodFightSunRays") :: SunRaysEffect
-	rays.Intensity = 0.06
-	rays.Spread = 0.6
+	rays.Intensity = 0.04
+	rays.Spread = 0.5
 
 	Graphics.applyLighting(nil)
 end

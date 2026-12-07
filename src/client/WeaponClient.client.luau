@@ -1,26 +1,62 @@
 -- WeaponClient: runs on each player's computer.
 -- Locks the camera to first person, aims from the middle of the screen,
--- and tells the server when you fire.
+-- draws your shots the instant you click, and tells the server you fired.
+--   Click            fire
+--   1-4 or scroll    switch weapons
+--   R                reload
+--   Right-click      zoom (sniper)
+--   H                pour a sugar packet into your mouth to heal
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local WeaponConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local FpsState = require(script.Parent:WaitForChild("FpsState"))
+local CameraFx = require(script.Parent:WaitForChild("CameraFx"))
+local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
+local Viewmodel = require(script.Parent:WaitForChild("Viewmodel"))
+
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local fireWeapon = remotes:WaitForChild("FireWeapon") :: RemoteEvent
 local knockback = remotes:WaitForChild("Knockback") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("Reload") :: RemoteEvent
+local useSugar = remotes:WaitForChild("UseSugar") :: RemoteEvent
 
 local player = Players.LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
-local NORMAL_FOV = 70
-local ZOOM_FOV = 30
+local Sugar = GameConfig.Sugar
+local SCOPED_SENSITIVITY = 0.35 -- slower aiming while zoomed in
 
-local equippedTool: Tool? = nil
 local holdingFire = false
-local lastFired: { [string]: number } = {}
+local lastFired: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
+local predictedAmmo: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
+local seedMaker = Random.new()
+
+local function statsOf(tool: Tool)
+	return WeaponConfig.getStats(tool.Name, (tool:GetAttribute("Rarity") :: number?) or 1)
+end
+
+local function ignoreList(): { Instance }
+	local list: { Instance } = {}
+	if player.Character then
+		table.insert(list, player.Character)
+	end
+	for _, name in { "Effects", "ClientEffects" } do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(list, folder)
+		end
+	end
+	if workspace.CurrentCamera then
+		table.insert(list, workspace.CurrentCamera)
+	end
+	return list
+end
 
 -- Where is the middle of the screen pointing?
 local function getAimPoint(range: number): Vector3
@@ -29,12 +65,7 @@ local function getAimPoint(range: number): Vector3
 	local ray = camera:ViewportPointToRay(viewport.X / 2, viewport.Y / 2)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local ignore = { player.Character :: Instance }
-	local effects = workspace:FindFirstChild("Effects")
-	if effects then
-		table.insert(ignore, effects)
-	end
-	params.FilterDescendantsInstances = ignore
+	params.FilterDescendantsInstances = ignoreList()
 	local result = workspace:Raycast(ray.Origin, ray.Direction * range, params)
 	if result then
 		return result.Position
@@ -42,44 +73,241 @@ local function getAimPoint(range: number): Vector3
 	return ray.Origin + ray.Direction * range
 end
 
-local function statsOf(tool: Tool)
-	return WeaponConfig.getStats(tool.Name, tool:GetAttribute("Rarity") or 1)
+local function isCharacterPart(part: Instance): boolean
+	local model = part:FindFirstAncestorOfClass("Model")
+	while model do
+		if model:FindFirstChildOfClass("Humanoid") then
+			return true
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return false
+end
+
+---------------------------------------------------------------- Sugar packet
+
+local function cancelSugar()
+	if FpsState.pouring then
+		FpsState.pouring = false
+		useSugar:FireServer("Cancel")
+	end
+end
+FpsState.cancelSugar = cancelSugar
+
+local function startSugar()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if FpsState.pouring then
+		cancelSugar() -- press H again to stop
+		return
+	end
+	if workspace:GetServerTimeNow() < (character:GetAttribute("SugarReadyAt") or 0) then
+		return -- still on cooldown (the screen shows how long)
+	end
+	holdingFire = false
+	FpsState.zoomed = false
+	UserInputService.MouseDeltaSensitivity = 1
+	FpsState.pouring = true
+	local started = os.clock()
+	FpsState.pourStarted = started
+	useSugar:FireServer("Start")
+	ClientVfx.sound("rbxasset://sounds/action_swim.mp3", nil, 0.35, 1.6)
+	task.delay(Sugar.PourTime, function()
+		if FpsState.pouring and FpsState.pourStarted == started then
+			FpsState.pouring = false
+			ClientVfx.sound("rbxasset://sounds/electronicpingshort.wav", nil, 0.4, 1.3)
+		end
+	end)
+end
+
+---------------------------------------------------------------- Firing
+
+local function shotParams(): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignoreList()
+	return params
+end
+
+-- Draw one shot right away. The server uses the same seed, so these are
+-- the same pellets it checks for hits.
+local function drawHitscan(stats, origin: Vector3, direction: Vector3, seed: number)
+	local rng = Random.new(seed)
+	local params = shotParams()
+	local color = stats.ProjectileColor or Color3.new(1, 1, 1)
+	local muzzle = Viewmodel.muzzlePosition() or (origin + direction * 1.5 - Vector3.new(0, 0.4, 0))
+	ClientVfx.muzzleFlash(muzzle, color, 0.6)
+	for _ = 1, stats.Pellets or 1 do
+		local dir = WeaponConfig.spreadDirection(origin, direction, stats.Spread or 0, rng)
+		local result = workspace:Raycast(origin, dir * stats.Range, params)
+		local hitPosition = if result then result.Position else origin + dir * stats.Range
+		ClientVfx.tracer(muzzle, hitPosition, color, if stats.Pellets then 0.06 else 0.1)
+		if result then
+			if isCharacterPart(result.Instance) then
+				ClientVfx.impact(result.Position, color)
+			else
+				ClientVfx.splat(result.Position, result.Normal, color, if stats.Pellets then 0.6 else 1.1)
+			end
+		end
+	end
+end
+
+local function feelShot(stats)
+	local weight = math.clamp((stats.Damage or 10) * (stats.Pellets or 1) / 100, 0.08, 1.2)
+	Viewmodel.onFire(stats)
+	if stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable") then
+		CameraFx.kick(0.35 + 2.6 * weight, (math.random() - 0.5) * 1.2 * weight)
+		FpsState.bloom = math.min(1, FpsState.bloom + 0.15 + 0.5 * weight)
+	end
+end
+
+local function fire(tool: Tool, stats)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head") :: BasePart?
+	if not character or not head then
+		return
+	end
+	local origin = head.Position
+	local aimPoint = getAimPoint(stats.Range or 300)
+	local offset = aimPoint - origin
+	if offset.Magnitude < 0.1 then
+		return
+	end
+	local direction = offset.Unit
+	local seed = seedMaker:NextInteger(1, 2 ^ 30)
+	fireWeapon:FireServer(tool.Name, aimPoint, seed)
+
+	FpsState.lastShot = os.clock()
+	feelShot(stats)
+	ClientVfx.sound(stats.Sound, nil, 0.5, 0.95 + math.random() * 0.1)
+
+	if stats.Kind == "hitscan" then
+		drawHitscan(stats, origin, direction, seed)
+		for k = 2, stats.Burst or 1 do
+			task.delay((k - 1) * (stats.BurstDelay or 0.06), function()
+				local burstHead = character:FindFirstChild("Head") :: BasePart?
+				if FpsState.tool ~= tool or not burstHead then
+					return
+				end
+				drawHitscan(stats, burstHead.Position, direction, seed + k - 1)
+				feelShot(stats)
+				ClientVfx.sound(stats.Sound, nil, 0.5, 1)
+			end)
+		end
+	elseif stats.Kind == "projectile" and stats.Slot ~= "Throwable" then
+		local muzzle = Viewmodel.muzzlePosition()
+		if muzzle then
+			ClientVfx.muzzleFlash(muzzle, stats.ProjectileColor or Color3.new(1, 1, 1), 0.8)
+		end
+	end
+end
+
+local function ammoOf(tool: Tool): number?
+	local predicted = predictedAmmo[tool]
+	if predicted ~= nil then
+		return predicted
+	end
+	return tool:GetAttribute("Ammo") :: number?
+end
+
+local function requestReload(tool: Tool)
+	local stats = statsOf(tool)
+	if not stats or not stats.ReloadTime or tool:GetAttribute("Reloading") then
+		return
+	end
+	local ammo = ammoOf(tool)
+	if ammo ~= nil and stats.MagSize and ammo >= stats.MagSize then
+		return
+	end
+	reloadRemote:FireServer()
 end
 
 local function tryFire(tool: Tool)
-	local config = statsOf(tool)
-	if not config or tool:GetAttribute("Reloading") then
+	local stats = statsOf(tool)
+	if not stats or tool:GetAttribute("Reloading") then
 		return
 	end
-	local ammo = tool:GetAttribute("Ammo")
+	if FpsState.pouring then
+		cancelSugar() -- shooting stops the pour
+	end
+	local ammo = ammoOf(tool)
 	if ammo ~= nil and ammo <= 0 then
-		reloadRemote:FireServer() -- empty: reload automatically
+		requestReload(tool) -- empty: reload automatically
 		return
 	end
 	local now = os.clock()
-	if now - (lastFired[tool.Name] or 0) < config.Cooldown then
+	if now - (lastFired[tool] or 0) < stats.Cooldown then
 		return
 	end
-	lastFired[tool.Name] = now
-	fireWeapon:FireServer(tool.Name, getAimPoint(config.Range or 300))
+	lastFired[tool] = now
+	if ammo ~= nil then
+		predictedAmmo[tool] = math.max(0, ammo - (stats.Burst or 1))
+		FpsState.ammo = predictedAmmo[tool]
+	end
+	fire(tool, stats)
+	if predictedAmmo[tool] == 0 and stats.ReloadTime then
+		task.delay(0.25, function()
+			if FpsState.tool == tool then
+				requestReload(tool)
+			end
+		end)
+	end
 end
+
+---------------------------------------------------------------- Zoom
 
 local function setZoom(on: boolean)
-	workspace.CurrentCamera.FieldOfView = if on then ZOOM_FOV else NORMAL_FOV
+	FpsState.zoomed = on
+	UserInputService.MouseDeltaSensitivity = if on then SCOPED_SENSITIVITY else 1
 end
 
+---------------------------------------------------------------- Equipping
+
 local function onToolEquipped(tool: Tool)
-	local config = statsOf(tool)
-	if not config then
+	local stats = statsOf(tool)
+	if not stats then
 		return
 	end
-	equippedTool = tool
-	local connections = {}
+	cancelSugar()
+	setZoom(false)
+	FpsState.tool = tool
+	FpsState.zoomFov = stats.ZoomFov or 30
+	Viewmodel.setTool(tool)
+
+	-- We play our own fire sound instantly, so mute the one from the server
+	local handle = tool:FindFirstChild("Handle")
+	local serverSound = handle and handle:FindFirstChild("FireSound")
+	if serverSound and serverSound:IsA("Sound") then
+		serverSound.Volume = 0
+	end
+
+	-- Count ammo here so the number changes the moment you shoot
+	local lastAmmo = tool:GetAttribute("Ammo") :: number?
+	predictedAmmo[tool] = lastAmmo
+	FpsState.ammo = lastAmmo
+	local connections: { RBXScriptConnection } = {}
+	table.insert(connections, tool:GetAttributeChangedSignal("Ammo"):Connect(function()
+		local ammo = tool:GetAttribute("Ammo") :: number?
+		if ammo ~= nil then
+			if lastAmmo == nil or ammo > lastAmmo or predictedAmmo[tool] == nil then
+				predictedAmmo[tool] = ammo -- refilled
+			else
+				predictedAmmo[tool] = math.min(predictedAmmo[tool], ammo)
+			end
+			if FpsState.tool == tool then
+				FpsState.ammo = predictedAmmo[tool]
+			end
+		end
+		lastAmmo = ammo
+	end))
 
 	table.insert(connections, tool.Activated:Connect(function()
-		if config.Automatic then
+		if stats.Automatic then
 			holdingFire = true
-			while holdingFire and equippedTool == tool do
+			while holdingFire and FpsState.tool == tool do
 				tryFire(tool)
 				task.wait()
 			end
@@ -94,9 +322,12 @@ local function onToolEquipped(tool: Tool)
 
 	table.insert(connections, tool.Unequipped:Connect(function()
 		holdingFire = false
-		if equippedTool == tool then
-			equippedTool = nil
+		if FpsState.tool == tool then
+			FpsState.tool = nil
+			FpsState.ammo = nil
+			Viewmodel.setTool(nil)
 		end
+		cancelSugar()
 		setZoom(false)
 		for _, connection in connections do
 			connection:Disconnect()
@@ -106,37 +337,101 @@ end
 
 local function onCharacterAdded(character: Model)
 	holdingFire = false
-	equippedTool = nil
+	FpsState.tool = nil
+	FpsState.ammo = nil
+	FpsState.pouring = false
+	Viewmodel.setTool(nil)
 	setZoom(false)
 	character.ChildAdded:Connect(function(child)
 		if child:IsA("Tool") then
 			onToolEquipped(child)
 		end
 	end)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	humanoid.Died:Connect(function()
+		holdingFire = false
+		FpsState.pouring = false
+		setZoom(false)
+	end)
 end
 
 player.CharacterAdded:Connect(onCharacterAdded)
 if player.Character then
-	onCharacterAdded(player.Character)
+	task.spawn(onCharacterAdded, player.Character)
 end
 
--- Right mouse button zooms with weapons that allow it (the Corn Cob Sniper)
+---------------------------------------------------------------- Scroll wheel switching
+
+local function slotIndex(tool: Tool): number
+	local slot = tool:GetAttribute("Slot")
+	return table.find(WeaponConfig.Slots, slot) or 99
+end
+
+local function myToolsInOrder(): { Tool }
+	local tools: { Tool } = {}
+	local containers: { Instance? } = { player.Character, player:FindFirstChildOfClass("Backpack") }
+	for _, container in containers do
+		if container then
+			for _, child in container:GetChildren() do
+				if child:IsA("Tool") then
+					table.insert(tools, child)
+				end
+			end
+		end
+	end
+	table.sort(tools, function(a, b)
+		return slotIndex(a) < slotIndex(b)
+	end)
+	return tools
+end
+
+local lastScroll = 0
+local function cycleWeapon(step: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local tools = myToolsInOrder()
+	if #tools == 0 then
+		return
+	end
+	local current = if FpsState.tool then table.find(tools, FpsState.tool) else nil
+	local index
+	if current then
+		index = ((current - 1 + step) % #tools) + 1
+	else
+		index = if step > 0 then 1 else #tools
+	end
+	humanoid:EquipTool(tools[index])
+end
+
+UserInputService.InputChanged:Connect(function(input, gameProcessed)
+	if gameProcessed or input.UserInputType ~= Enum.UserInputType.MouseWheel then
+		return
+	end
+	if os.clock() - lastScroll < 0.08 then
+		return
+	end
+	lastScroll = os.clock()
+	-- Scroll down = next weapon, scroll up = previous
+	cycleWeapon(if input.Position.Z < 0 then 1 else -1)
+end)
+
+---------------------------------------------------------------- Keys
+
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton2 and equippedTool then
-		local config = statsOf(equippedTool)
-		if config and config.Zoom then
+	-- Right mouse button zooms with weapons that allow it (the sniper)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 and FpsState.tool then
+		local stats = statsOf(FpsState.tool)
+		if stats and stats.Zoom and not FpsState.pouring then
 			setZoom(true)
 		end
-	end
-end)
-
--- R reloads
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == Enum.KeyCode.R then
-		reloadRemote:FireServer()
+	elseif input.KeyCode == Enum.KeyCode.R and FpsState.tool then
+		requestReload(FpsState.tool)
 	end
 end)
 
@@ -145,6 +440,16 @@ UserInputService.InputEnded:Connect(function(input)
 		setZoom(false)
 	end
 end)
+
+-- H (or the Sugar button on phones, or D-pad up) pours a sugar packet
+ContextActionService:BindAction("Sugar", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		startSugar()
+	end
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
+ContextActionService:SetTitle("Sugar", "Sugar")
+ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
 
 -- The server asks us to push our own character (from explosions, bonks and slips)
 knockback.OnClientEvent:Connect(function(velocity: Vector3)

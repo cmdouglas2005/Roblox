@@ -281,6 +281,10 @@ local function spawnBot(info: BotInfo)
 	humanoid.MaxHealth = GameConfig.MaxHealth
 	humanoid.Health = GameConfig.MaxHealth
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+	local rootPart = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if rootPart then
+		rootPart.CanQuery = false -- shots only hit the visible body
+	end
 	model:PivotTo(RoundService.pickSpawn(model))
 	model.Parent = botsFolder
 

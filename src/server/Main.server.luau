@@ -3,16 +3,21 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Stances = require(ReplicatedStorage.Shared.Stances)
 local Graphics = require(script.Parent.Graphics)
 local DataService = require(script.Parent.DataService)
 local CombatService = require(script.Parent.CombatService)
 local BotService = require(script.Parent.BotService)
 local RoundService = require(script.Parent.RoundService)
+local SugarService = require(script.Parent.SugarService)
 
 -- RemoteEvents let the server and players' computers talk to each other
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
-for _, name in { "FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote" } do
+for _, name in {
+	"FireWeapon", "Reload", "HitConfirm", "KillFeed", "Knockback", "CastVote",
+	"Effect", "Damaged", "SetStance", "UseSugar",
+} do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
 	remote.Parent = remotes
@@ -30,8 +35,22 @@ storeAction.OnServerInvoke = function(player: Player, action: any, weaponName: a
 	return DataService.storeAction(player, action, weaponName)
 end
 
+-- Crouch, lying down and sliding: remember each player's stance so
+-- everyone can see it
+remotes.SetStance.OnServerEvent:Connect(function(player: Player, stance: any)
+	if typeof(stance) ~= "string" or not Stances.Valid[stance] then
+		return
+	end
+	local character = player.Character
+	if character then
+		character:SetAttribute("Stance", stance)
+	end
+end)
+Stances.run() -- bend bodies into their poses here too, so shots hit the right spot
+
 Graphics.setup()
 DataService.init()
 CombatService.init(remotes)
+SugarService.init(remotes)
 BotService.init(RoundService)
 RoundService.init(remotes, BotService)

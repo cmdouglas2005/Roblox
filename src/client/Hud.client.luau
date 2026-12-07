@@ -1,18 +1,27 @@
--- Hud: everything drawn on the screen. Crosshair, health bar, round timer,
--- kill feed, and the end-of-round banner. The scoreboard is Roblox's
--- player list (top right), which shows Kills and Deaths.
+-- Hud: everything drawn on the screen.
+--   Middle: crosshair (opens up to show your weapon's spread), hit markers,
+--           kill banner, sniper scope, status warnings, sugar pouring bar
+--   Edges:  red flash when you're hit, arrows pointing at who hit you
+--   Corners: health, coins, ammo, round timer, kill feed, scores, controls
+--   Bottom: the sugar packet ability (H) and its cooldown
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
-
 local HttpService = game:GetService("HttpService")
-local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
-local WeaponConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponConfig"))
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
+local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local FpsState = require(script.Parent:WaitForChild("FpsState"))
+local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
+
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local hitConfirm = remotes:WaitForChild("HitConfirm") :: RemoteEvent
 local killFeed = remotes:WaitForChild("KillFeed") :: RemoteEvent
+local damaged = remotes:WaitForChild("Damaged") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -22,6 +31,11 @@ pcall(function()
 end)
 
 local FONT = Enum.Font.FredokaOne
+local WHITE = Color3.new(1, 1, 1)
+local RED = Color3.fromRGB(255, 70, 70)
+local GOLD = Color3.fromRGB(255, 215, 60)
+local SUGAR_PINK = Color3.fromRGB(255, 140, 190)
+local HIT_SOUND = "rbxasset://sounds/electronicpingshort.wav"
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Hud"
@@ -33,112 +47,604 @@ local function label(props: { [string]: any }): TextLabel
 	local text = Instance.new("TextLabel")
 	text.BackgroundTransparency = 1
 	text.Font = FONT
-	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextColor3 = WHITE
 	text.TextStrokeTransparency = 0.3
 	for key, value in props do
-		(text :: any)[key] = value
+		if key ~= "Parent" then
+			(text :: any)[key] = value
+		end
 	end
 	text.Parent = props.Parent or gui
 	return text
 end
 
--- Crosshair: four little lines around the middle of the screen
-local crosshair = Instance.new("Frame")
-crosshair.Size = UDim2.fromOffset(30, 30)
-crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
-crosshair.Position = UDim2.fromScale(0.5, 0.5)
-crosshair.BackgroundTransparency = 1
-crosshair.Parent = gui
-for _, info in {
-	{ UDim2.fromOffset(2, 8), UDim2.new(0.5, -1, 0, 0) },
-	{ UDim2.fromOffset(2, 8), UDim2.new(0.5, -1, 1, -8) },
-	{ UDim2.fromOffset(8, 2), UDim2.new(0, 0, 0.5, -1) },
-	{ UDim2.fromOffset(8, 2), UDim2.new(1, -8, 0.5, -1) },
-} do
-	local line = Instance.new("Frame")
-	line.Size = info[1]
-	line.Position = info[2]
-	line.BackgroundColor3 = Color3.new(1, 1, 1)
-	line.BorderSizePixel = 0
-	line.Parent = crosshair
+local function box(props: { [string]: any }): Frame
+	local frame = Instance.new("Frame")
+	frame.BorderSizePixel = 0
+	for key, value in props do
+		if key ~= "Parent" then
+			(frame :: any)[key] = value
+		end
+	end
+	frame.Parent = props.Parent or gui
+	return frame
 end
 
--- Hit marker: an X that flashes when you hit someone
-local hitMarker = Instance.new("Frame")
-hitMarker.Size = UDim2.fromOffset(24, 24)
-hitMarker.AnchorPoint = Vector2.new(0.5, 0.5)
-hitMarker.Position = UDim2.fromScale(0.5, 0.5)
-hitMarker.BackgroundTransparency = 1
-hitMarker.Visible = false
-hitMarker.Parent = gui
-local hitLines = {}
-for _, rotation in { 45, -45 } do
-	local line = Instance.new("Frame")
-	line.Size = UDim2.fromOffset(3, 24)
-	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.Position = UDim2.fromScale(0.5, 0.5)
-	line.Rotation = rotation
-	line.BorderSizePixel = 0
-	line.Parent = hitMarker
+local function corner(parent: GuiObject, radius: UDim?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = radius or UDim.new(0, 6)
+	c.Parent = parent
+end
+
+local function outlineStroke(parent: GuiObject, thickness: number?, color: Color3?)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = thickness or 1
+	stroke.Color = color or Color3.fromRGB(20, 15, 15)
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	return stroke
+end
+
+local function tween(instance: Instance, seconds: number, goal: { [string]: any }, style: Enum.EasingStyle?)
+	TweenService:Create(instance, TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+
+local cachedTool: Tool? = nil
+local cachedStats: any = nil
+local function myStats()
+	local tool = FpsState.tool
+	if tool ~= cachedTool then
+		cachedTool = tool
+		cachedStats = if tool then WeaponConfig.getStats(tool.Name, (tool:GetAttribute("Rarity") :: number?) or 1) else nil
+	end
+	return cachedStats
+end
+
+---------------------------------------------------------------- Screen edges (damage flash, status tint)
+
+local edges: { Frame } = {}
+for _, info in {
+	{ Rotation = 0, Size = UDim2.fromScale(0.22, 1), Position = UDim2.fromScale(0, 0), Anchor = Vector2.new(0, 0) },
+	{ Rotation = 180, Size = UDim2.fromScale(0.22, 1), Position = UDim2.fromScale(1, 0), Anchor = Vector2.new(1, 0) },
+	{ Rotation = 90, Size = UDim2.fromScale(1, 0.22), Position = UDim2.fromScale(0, 0), Anchor = Vector2.new(0, 0) },
+	{ Rotation = -90, Size = UDim2.fromScale(1, 0.22), Position = UDim2.fromScale(0, 1), Anchor = Vector2.new(0, 1) },
+} do
+	local frame = box({
+		Size = info.Size,
+		Position = info.Position,
+		AnchorPoint = info.Anchor,
+		BackgroundColor3 = RED,
+		BackgroundTransparency = 1,
+	})
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = info.Rotation
+	gradient.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	gradient.Parent = frame
+	table.insert(edges, frame)
+end
+local damageFlash = 0
+
+---------------------------------------------------------------- Sniper scope
+
+local scope = box({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
+local lens = box({
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundTransparency = 1,
+	Parent = scope,
+})
+corner(lens, UDim.new(0.5, 0))
+outlineStroke(lens, 700, Color3.new(0, 0, 0))
+local leftBar = box({ BackgroundColor3 = Color3.new(0, 0, 0), Parent = scope })
+local rightBar = box({ BackgroundColor3 = Color3.new(0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = scope })
+box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Color3.new(0, 0, 0), Parent = lens })
+box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.new(0, 0, 0), Parent = lens })
+local scopeDot = box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = RED, Parent = lens })
+corner(scopeDot, UDim.new(0.5, 0))
+
+---------------------------------------------------------------- Crosshair
+
+local crosshair = box({ Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 })
+local function crossLine(size: Vector2, anchor: Vector2): Frame
+	local line = box({ Size = UDim2.fromOffset(size.X, size.Y), AnchorPoint = anchor, BackgroundColor3 = WHITE, Parent = crosshair })
+	outlineStroke(line, 1)
+	return line
+end
+local lineTop = crossLine(Vector2.new(2, 9), Vector2.new(0.5, 1))
+local lineBottom = crossLine(Vector2.new(2, 9), Vector2.new(0.5, 0))
+local lineLeft = crossLine(Vector2.new(9, 2), Vector2.new(1, 0.5))
+local lineRight = crossLine(Vector2.new(9, 2), Vector2.new(0, 0.5))
+local dot = box({ Size = UDim2.fromOffset(3, 3), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, Parent = crosshair })
+outlineStroke(dot, 1)
+
+-- How many pixels wide a spread angle looks on screen
+local function spreadPixels(spread: number): number
+	local camera = workspace.CurrentCamera
+	local focal = (camera.ViewportSize.Y / 2) / math.tan(math.rad(camera.FieldOfView) / 2)
+	return math.tan(spread) * focal
+end
+
+---------------------------------------------------------------- Hit markers, damage numbers, kill banner
+
+local hitMarker = box({ Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1 })
+local hitScale = Instance.new("UIScale")
+hitScale.Parent = hitMarker
+local hitLines: { Frame } = {}
+for _, info in { { -1, -1, 45 }, { 1, -1, -45 }, { -1, 1, -45 }, { 1, 1, 45 } } do
+	local line = box({
+		Size = UDim2.fromOffset(3, 11),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(info[1] * 10, info[2] * 10),
+		Rotation = info[3],
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 1,
+		Parent = hitMarker,
+	})
 	table.insert(hitLines, line)
 end
+local hitShownAt = -math.huge
 
-local hitToken = 0
-hitConfirm.OnClientEvent:Connect(function(killed: boolean, headshot: boolean)
-	local color = if killed then Color3.fromRGB(255, 60, 60)
-		elseif headshot then Color3.fromRGB(255, 210, 60)
-		else Color3.new(1, 1, 1)
+local killBanner = label({
+	Size = UDim2.fromOffset(600, 40),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.63),
+	TextSize = 30,
+	TextColor3 = RED,
+	TextStrokeTransparency = 0,
+	TextTransparency = 1,
+})
+local killScale = Instance.new("UIScale")
+killScale.Parent = killBanner
+local streakLabel = label({
+	Size = UDim2.fromOffset(600, 34),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.585),
+	TextSize = 26,
+	TextColor3 = GOLD,
+	TextStrokeTransparency = 0,
+	TextTransparency = 1,
+})
+local streak = 0
+local lastKillAt = -math.huge
+local killToken = 0
+
+local STREAK_NAMES = { [2] = "DOUBLE KILL!", [3] = "TRIPLE KILL!", [4] = "FOOD FRENZY!", [5] = "ALL YOU CAN EAT!" }
+
+hitConfirm.OnClientEvent:Connect(function(killed: boolean, headshot: boolean, amount: number?, position: Vector3?, victimName: string?)
+	-- Hit marker: white, gold for headshots, red for kills
+	local color = if killed then RED elseif headshot then GOLD else WHITE
 	for _, line in hitLines do
 		line.BackgroundColor3 = color
+		line.BackgroundTransparency = 0
 	end
-	hitMarker.Visible = true
-	hitToken += 1
-	local myToken = hitToken
-	task.delay(0.15, function()
-		if hitToken == myToken then
-			hitMarker.Visible = false
+	hitScale.Scale = if killed or headshot then 1.6 else 1.3
+	tween(hitScale, 0.12, { Scale = 1 })
+	hitShownAt = os.clock()
+
+	if typeof(amount) == "number" and typeof(position) == "Vector3" then
+		ClientVfx.damageNumber(position, amount, headshot, killed)
+	end
+	if killed then
+		ClientVfx.sound(HIT_SOUND, nil, 0.6, 1.15)
+		ClientVfx.sound("rbxasset://sounds/swordlunge.wav", nil, 0.25, 1.6)
+		killToken += 1
+		local token = killToken
+		killBanner.Text = "ELIMINATED  " .. string.upper(victimName or "")
+		killBanner.TextTransparency = 0
+		killBanner.TextStrokeTransparency = 0
+		killScale.Scale = 1.5
+		tween(killScale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
+		local now = os.clock()
+		streak = if now - lastKillAt < 4 then streak + 1 else 1
+		lastKillAt = now
+		if streak >= 2 then
+			streakLabel.Text = STREAK_NAMES[math.min(streak, 5)]
+			streakLabel.TextTransparency = 0
+			streakLabel.TextStrokeTransparency = 0
+		else
+			streakLabel.TextTransparency = 1
+			streakLabel.TextStrokeTransparency = 1
 		end
-	end)
+		task.delay(1.6, function()
+			if killToken == token then
+				tween(killBanner, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
+				tween(streakLabel, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
+			end
+		end)
+	else
+		ClientVfx.sound(HIT_SOUND, nil, if headshot then 0.45 else 0.3, if headshot then 2.6 else 2)
+	end
 end)
 
--- Health bar (bottom left)
-local healthBack = Instance.new("Frame")
-healthBack.Size = UDim2.fromOffset(260, 26)
-healthBack.Position = UDim2.new(0, 20, 1, -46)
-healthBack.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-healthBack.BackgroundTransparency = 0.3
-healthBack.BorderSizePixel = 0
-healthBack.Parent = gui
-local healthFill = Instance.new("Frame")
-healthFill.Size = UDim2.fromScale(1, 1)
-healthFill.BackgroundColor3 = Color3.fromRGB(90, 220, 90)
-healthFill.BorderSizePixel = 0
-healthFill.Parent = healthBack
+---------------------------------------------------------------- Getting hit: red flash and direction arrows
+
+type Indicator = { Frame: Frame, Source: Vector3, Start: number }
+local indicators: { Indicator } = {}
+local INDICATOR_TIME = 1.3
+
+damaged.OnClientEvent:Connect(function(source: any, amount: any)
+	local hit = if typeof(amount) == "number" then amount else 20
+	damageFlash = math.max(damageFlash, math.clamp(hit / 50, 0.35, 0.9))
+	local camera = workspace.CurrentCamera
+	if typeof(source) ~= "Vector3" or not camera or (camera.CFrame.Position - source).Magnitude < 3 then
+		return
+	end
+	-- Reuse an arrow if it's the same attacker
+	for _, indicator in indicators do
+		if (indicator.Source - source).Magnitude < 6 then
+			indicator.Source = source
+			indicator.Start = os.clock()
+			return
+		end
+	end
+	local frame = box({
+		Size = UDim2.fromOffset(70, 10),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = RED,
+	})
+	corner(frame, UDim.new(0.5, 0))
+	outlineStroke(frame, 1.5, Color3.fromRGB(255, 230, 230))
+	table.insert(indicators, { Frame = frame, Source = source, Start = os.clock() })
+end)
+
+---------------------------------------------------------------- Status warnings and sugar pouring
+
+local statusLabel = label({
+	Size = UDim2.fromOffset(400, 30),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.7),
+	TextSize = 24,
+	TextStrokeTransparency = 0,
+	Text = "",
+})
+local STATUSES = {
+	{ Attribute = "BurnUntil", Text = "ON FIRE!", Color = WeaponConfig.EffectColors.Burn },
+	{ Attribute = "RootUntil", Text = "STUCK IN GUM!", Color = WeaponConfig.EffectColors.Root },
+	{ Attribute = "SlowUntil", Text = "FROZEN!", Color = WeaponConfig.EffectColors.Slow },
+	{ Attribute = "SlipUntil", Text = "SLIPPED!", Color = WeaponConfig.EffectColors.Slip },
+}
+
+local pourBar = box({
+	Size = UDim2.fromOffset(200, 12),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.66),
+	BackgroundColor3 = Color3.fromRGB(30, 25, 30),
+	BackgroundTransparency = 0.3,
+	Visible = false,
+})
+corner(pourBar, UDim.new(0.5, 0))
+local pourFill = box({ Size = UDim2.fromScale(0, 1), BackgroundColor3 = SUGAR_PINK, Parent = pourBar })
+corner(pourFill, UDim.new(0.5, 0))
+label({
+	Size = UDim2.new(1, 0, 0, 22),
+	Position = UDim2.fromOffset(0, -26),
+	Text = "Pouring sugar...",
+	TextSize = 18,
+	Parent = pourBar,
+})
+
+---------------------------------------------------------------- Health and coins (bottom left)
+
+local healthBack = box({
+	Size = UDim2.fromOffset(280, 28),
+	Position = UDim2.new(0, 20, 1, -48),
+	BackgroundColor3 = Color3.fromRGB(30, 30, 35),
+	BackgroundTransparency = 0.25,
+})
+corner(healthBack, UDim.new(0, 8))
+outlineStroke(healthBack, 2)
+local healthTrail = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 220, 220), Parent = healthBack })
+corner(healthTrail, UDim.new(0, 8))
+local healthFill = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(90, 220, 90), Parent = healthBack })
+corner(healthFill, UDim.new(0, 8))
 local healthText = label({
 	Size = UDim2.fromScale(1, 1),
-	Text = "100",
+	Text = "",
 	TextSize = 20,
 	ZIndex = 2,
 	Parent = healthBack,
 })
+local trailFraction = 1
 
-local function watchHealth(character: Model)
-	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local function myHumanoid(): Humanoid?
+	local character = player.Character
+	return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+local coinsLabel = label({
+	Size = UDim2.fromOffset(260, 26),
+	Position = UDim2.new(0, 20, 1, -80),
+	TextSize = 22,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(255, 215, 80),
+	Text = "",
+})
+task.spawn(function()
+	local leaderstats = player:WaitForChild("leaderstats")
+	local coins = leaderstats:WaitForChild(GameConfig.CurrencyName) :: IntValue
+	local last = coins.Value
 	local function update()
-		local fraction = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+		coinsLabel.Text = coins.Value .. " " .. GameConfig.CurrencyName
+		local gained = coins.Value - last
+		last = coins.Value
+		if gained > 0 then
+			-- Little "+10" that floats up
+			local pop = label({
+				Size = UDim2.fromOffset(120, 26),
+				Position = UDim2.new(0, 170, 1, -80),
+				TextSize = 22,
+				TextColor3 = Color3.fromRGB(255, 230, 120),
+				Text = "+" .. gained,
+			})
+			tween(pop, 1, { Position = UDim2.new(0, 170, 1, -120), TextTransparency = 1, TextStrokeTransparency = 1 })
+			task.delay(1, function()
+				pop:Destroy()
+			end)
+		end
+	end
+	coins.Changed:Connect(update)
+	update()
+end)
+
+---------------------------------------------------------------- Sugar ability (bottom middle)
+
+local sugarBox = box({
+	Size = UDim2.fromOffset(74, 74),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -20),
+	BackgroundColor3 = Color3.fromRGB(255, 245, 250),
+	BackgroundTransparency = 0.1,
+})
+corner(sugarBox, UDim.new(0, 14))
+local sugarStroke = outlineStroke(sugarBox, 3, SUGAR_PINK)
+local sugarIcon = box({
+	Size = UDim2.fromOffset(30, 40),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.42),
+	BackgroundColor3 = WHITE,
+	Rotation = -12,
+	Parent = sugarBox,
+})
+corner(sugarIcon, UDim.new(0, 3))
+outlineStroke(sugarIcon, 2, Color3.fromRGB(200, 90, 140))
+box({ Size = UDim2.new(1, 0, 0, 10), Position = UDim2.fromScale(0, 0.3), BackgroundColor3 = SUGAR_PINK, Parent = sugarIcon })
+label({
+	Size = UDim2.new(1, 0, 0, 16),
+	Position = UDim2.new(0, 0, 1, -18),
+	Text = "SUGAR",
+	TextSize = 14,
+	TextColor3 = Color3.fromRGB(200, 70, 130),
+	TextStrokeTransparency = 1,
+	Parent = sugarBox,
+})
+local keyHint = label({
+	Size = UDim2.fromOffset(22, 22),
+	Position = UDim2.fromOffset(-6, -6),
+	BackgroundTransparency = 0,
+	BackgroundColor3 = Color3.fromRGB(40, 35, 45),
+	Text = "H",
+	TextSize = 15,
+	TextStrokeTransparency = 1,
+	ZIndex = 3,
+	Parent = sugarBox,
+})
+corner(keyHint, UDim.new(0, 6))
+local sugarShade = box({
+	Size = UDim2.fromScale(1, 0),
+	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
+	BackgroundTransparency = 0.35,
+	ZIndex = 2,
+	Parent = sugarBox,
+})
+corner(sugarShade, UDim.new(0, 14))
+local sugarTime = label({
+	Size = UDim2.fromScale(1, 1),
+	Text = "",
+	TextSize = 30,
+	TextStrokeTransparency = 0,
+	ZIndex = 3,
+	Parent = sugarBox,
+})
+local sugarWasReady = true
+
+---------------------------------------------------------------- Weapon and ammo (bottom right)
+
+local weaponLabel = label({
+	Size = UDim2.fromOffset(360, 26),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -150),
+	TextSize = 22,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "",
+})
+local ammoLabel = label({
+	Size = UDim2.fromOffset(360, 44),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -106),
+	TextSize = 40,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "",
+})
+
+-- Controls help (bottom right)
+label({
+	Size = UDim2.fromOffset(470, 80),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -20),
+	TextSize = 15,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextTransparency = 0.2,
+	Text = "1-4 or scroll: weapons   Click: fire   R: reload   Right-click: zoom\n"
+		.. "Shift: dash   Hold C/Ctrl: crouch (slide when running)   Z: lie down\n"
+		.. "Space in air: double jump   H: sugar heal   B: store (lobby)   V: vote",
+})
+
+---------------------------------------------------------------- Every frame
+
+local function updateFrame(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local now = os.clock()
+	local serverNow = workspace:GetServerTimeNow()
+	local viewport = camera.ViewportSize
+	local humanoid = myHumanoid()
+	local character = player.Character
+	local alive = humanoid ~= nil and humanoid.Health > 0
+	local stats = myStats()
+
+	-- Crosshair opens to show the weapon's spread, plus a kick when shooting
+	FpsState.bloom *= math.exp(-dt * 6)
+	local scoped = FpsState.zoomed and stats ~= nil and stats.Zoom == true
+	scope.Visible = scoped and alive
+	crosshair.Visible = alive and stats ~= nil and not scoped
+	if stats then
+		local lines = stats.Kind == "hitscan" or (stats.Kind == "projectile" and stats.Slot ~= "Throwable")
+		local gap = 5 + spreadPixels(stats.Spread or 0) + FpsState.bloom * 14
+		lineTop.Visible = lines
+		lineBottom.Visible = lines
+		lineLeft.Visible = lines
+		lineRight.Visible = lines
+		lineTop.Position = UDim2.fromOffset(0, -gap)
+		lineBottom.Position = UDim2.fromOffset(0, gap)
+		lineLeft.Position = UDim2.fromOffset(-gap, 0)
+		lineRight.Position = UDim2.fromOffset(gap, 0)
+	end
+	if scoped then
+		local size = viewport.Y * 0.92
+		lens.Size = UDim2.fromOffset(size, size)
+		local barWidth = (viewport.X - size) / 2 + 2
+		leftBar.Size = UDim2.fromOffset(barWidth, viewport.Y)
+		rightBar.Size = UDim2.fromOffset(barWidth, viewport.Y)
+		rightBar.Position = UDim2.fromScale(1, 0)
+	end
+
+	-- Hit marker fades out
+	local hitAge = now - hitShownAt
+	local hitAlpha = math.clamp((hitAge - 0.08) / 0.2, 0, 1)
+	for _, line in hitLines do
+		line.BackgroundTransparency = hitAlpha
+	end
+
+	-- Edges: red when hit, pulsing when low, tinted by status effects
+	damageFlash = math.max(0, damageFlash - dt * 1.4)
+	local edgeAlpha = damageFlash
+	local edgeColor = RED
+	local statusText, statusColor = "", WHITE
+	if character and alive then
+		for _, status in STATUSES do
+			local untilTime = character:GetAttribute(status.Attribute)
+			if typeof(untilTime) == "number" and untilTime > serverNow then
+				statusText, statusColor = status.Text, status.Color
+				break
+			end
+		end
+		local healing = (character:GetAttribute("SugarHealUntil") or 0) > serverNow
+		if statusText ~= "" and damageFlash < 0.25 then
+			edgeColor = statusColor
+			edgeAlpha = math.max(edgeAlpha, 0.3 + 0.08 * math.sin(now * 8))
+		elseif healing and damageFlash < 0.2 then
+			edgeColor = SUGAR_PINK
+			edgeAlpha = math.max(edgeAlpha, 0.18)
+			statusText, statusColor = "SUGAR RUSH: HEALING", SUGAR_PINK
+		end
+		if humanoid and humanoid.Health / humanoid.MaxHealth < 0.3 then
+			edgeAlpha = math.max(edgeAlpha, 0.3 + 0.12 * math.sin(now * 6))
+		end
+	end
+	for _, edge in edges do
+		edge.BackgroundColor3 = edgeColor
+		edge.BackgroundTransparency = 1 - math.clamp(edgeAlpha, 0, 0.85)
+	end
+	statusLabel.Text = statusText
+	statusLabel.TextColor3 = statusColor
+
+	-- Arrows pointing at whoever hit you
+	for i = #indicators, 1, -1 do
+		local indicator = indicators[i]
+		local age = now - indicator.Start
+		if age > INDICATOR_TIME or not alive then
+			indicator.Frame:Destroy()
+			table.remove(indicators, i)
+		else
+			local relative = camera.CFrame:PointToObjectSpace(indicator.Source)
+			local angle = math.atan2(relative.X, -relative.Z)
+			local radius = math.min(viewport.X, viewport.Y) * 0.16
+			indicator.Frame.Position = UDim2.new(0.5, math.sin(angle) * radius, 0.5, -math.cos(angle) * radius)
+			indicator.Frame.Rotation = math.deg(angle)
+			indicator.Frame.BackgroundTransparency = math.clamp((age - 0.6) / (INDICATOR_TIME - 0.6), 0, 1)
+		end
+	end
+
+	-- Health bar, with a light trail that catches up after damage
+	if humanoid then
+		local fraction = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+		trailFraction = if trailFraction > fraction then trailFraction - dt * 0.6 else fraction
+		trailFraction = math.max(trailFraction, fraction)
 		healthFill.Size = UDim2.fromScale(fraction, 1)
-		healthFill.BackgroundColor3 = Color3.fromRGB(230, 60, 60):Lerp(Color3.fromRGB(90, 220, 90), fraction)
+		healthTrail.Size = UDim2.fromScale(trailFraction, 1)
+		local healing = character ~= nil and (character:GetAttribute("SugarHealUntil") or 0) > serverNow
+		healthFill.BackgroundColor3 = if healing
+			then SUGAR_PINK
+			else Color3.fromRGB(230, 60, 60):Lerp(Color3.fromRGB(90, 220, 90), fraction)
 		healthText.Text = "HP " .. math.ceil(humanoid.Health)
 	end
-	humanoid.HealthChanged:Connect(update)
-	update()
-end
-player.CharacterAdded:Connect(watchHealth)
-if player.Character then
-	task.spawn(watchHealth, player.Character)
-end
 
--- Round info (top middle)
+	-- Sugar ability: cooldown shade and seconds
+	local readyAt = if character then character:GetAttribute("SugarReadyAt") or 0 else 0
+	local left = math.max(0, readyAt - serverNow)
+	local ready = left <= 0
+	sugarShade.Size = UDim2.fromScale(1, if ready then 0 else math.clamp(left / GameConfig.Sugar.Cooldown, 0, 1))
+	sugarTime.Text = if ready then "" else tostring(math.ceil(left))
+	sugarStroke.Color = if ready then SUGAR_PINK else Color3.fromRGB(90, 80, 95)
+	if ready and not sugarWasReady then
+		-- Ready again: a little pop
+		local pop = Instance.new("UIScale")
+		pop.Scale = 1.25
+		pop.Parent = sugarBox
+		tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.delay(0.3, function()
+			pop:Destroy()
+		end)
+	end
+	sugarWasReady = ready
+
+	pourBar.Visible = FpsState.pouring
+	if FpsState.pouring then
+		pourFill.Size = UDim2.fromScale(math.clamp((now - FpsState.pourStarted) / GameConfig.Sugar.PourTime, 0, 1), 1)
+	end
+
+	-- Weapon name and ammo
+	local tool = FpsState.tool
+	if not tool or not stats then
+		weaponLabel.Text = ""
+		ammoLabel.Text = ""
+	else
+		weaponLabel.Text = stats.RarityName .. " " .. tool.Name
+		weaponLabel.TextColor3 = stats.RarityColor
+		local ammo = if FpsState.ammo ~= nil then FpsState.ammo else tool:GetAttribute("Ammo")
+		if tool:GetAttribute("Reloading") then
+			ammoLabel.Text = "Reloading..."
+			ammoLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+		elseif ammo ~= nil then
+			ammoLabel.Text = ammo .. " / " .. (tool:GetAttribute("MagSize") or ammo)
+			ammoLabel.TextColor3 = if ammo == 0 then Color3.fromRGB(255, 90, 80) else WHITE
+		else
+			ammoLabel.Text = ""
+		end
+	end
+end
+RunService.RenderStepped:Connect(updateFrame)
+
+player.CharacterAdded:Connect(function()
+	streak = 0
+	damageFlash = 0
+	trailFraction = 1
+end)
+
+---------------------------------------------------------------- Round info (top middle)
+
 local roundLabel = label({
 	Size = UDim2.fromOffset(700, 40),
 	AnchorPoint = Vector2.new(0.5, 0),
@@ -179,7 +685,7 @@ local function updateRound()
 		banner.Text = message
 		banner.Visible = true
 	else
-		roundLabel.Text = string.format("Lobby: next match in %d", timeLeft)
+		roundLabel.Text = string.format("Lobby: next match in %d   (B: store)", timeLeft)
 		banner.Visible = false
 	end
 end
@@ -189,23 +695,13 @@ ReplicatedStorage:GetAttributeChangedSignal("Message"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("MapName"):Connect(updateRound)
 updateRound()
 
--- Controls help (bottom right)
-label({
-	Size = UDim2.fromOffset(420, 80),
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -20, 1, -20),
-	TextSize = 16,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	TextTransparency = 0.2,
-	Text = "1-4: pick weapon   Click: fire   R: reload   Right-click: zoom\nShift: dash   C: slide   Space in air: double jump\nB: store   V: vote menu   Tab: player list",
-})
+---------------------------------------------------------------- Kill feed (left side)
 
--- Kill feed (left side)
-local feed = Instance.new("Frame")
-feed.Size = UDim2.fromOffset(380, 160)
-feed.Position = UDim2.fromOffset(20, 115)
-feed.BackgroundTransparency = 1
-feed.Parent = gui
+local feed = box({
+	Size = UDim2.fromOffset(380, 160),
+	Position = UDim2.fromOffset(20, 115),
+	BackgroundTransparency = 1,
+})
 local layout = Instance.new("UIListLayout")
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 4)
@@ -226,7 +722,9 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 		TextSize = 18,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = -feedCount, -- newest on top
-		TextColor3 = if killerName == player.Name then Color3.fromRGB(255, 220, 90) else Color3.new(1, 1, 1),
+		TextColor3 = if killerName == player.Name then Color3.fromRGB(255, 220, 90)
+			elseif victimName == player.Name then Color3.fromRGB(255, 120, 110)
+			else WHITE,
 		Parent = feed,
 	})
 	-- Only keep the 5 newest lines
@@ -246,103 +744,25 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 	end
 	task.delay(5, function()
 		if line.Parent then
-			local fade = TweenService:Create(line, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 })
-			fade:Play()
-			fade.Completed:Wait()
+			tween(line, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+			task.wait(0.5)
 			line:Destroy()
 		end
 	end)
 end)
 
--- Coins (above the health bar)
-local coinsLabel = label({
-	Size = UDim2.fromOffset(260, 26),
-	Position = UDim2.new(0, 20, 1, -78),
-	TextSize = 22,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextColor3 = Color3.fromRGB(255, 215, 80),
-	Text = "",
-})
-task.spawn(function()
-	local leaderstats = player:WaitForChild("leaderstats")
-	local coins = leaderstats:WaitForChild(GameConfig.CurrencyName) :: IntValue
-	local last = coins.Value
-	local function update()
-		coinsLabel.Text = coins.Value .. " " .. GameConfig.CurrencyName
-		local gained = coins.Value - last
-		last = coins.Value
-		if gained > 0 then
-			-- Little "+10" that floats up
-			local pop = label({
-				Size = UDim2.fromOffset(120, 26),
-				Position = UDim2.new(0, 160, 1, -78),
-				TextSize = 22,
-				TextColor3 = Color3.fromRGB(255, 230, 120),
-				Text = "+" .. gained,
-			})
-			TweenService:Create(pop, TweenInfo.new(1), { Position = UDim2.new(0, 160, 1, -118), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-			task.delay(1, function()
-				pop:Destroy()
-			end)
-		end
-	end
-	coins.Changed:Connect(update)
-	update()
-end)
+---------------------------------------------------------------- Match scoreboard (right side)
 
--- Ammo and weapon name (bottom right, above the controls help)
-local weaponLabel = label({
-	Size = UDim2.fromOffset(360, 26),
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -20, 1, -150),
-	TextSize = 22,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Text = "",
+local board = box({
+	Size = UDim2.fromOffset(230, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -20, 0, 230),
+	BackgroundColor3 = Color3.fromRGB(20, 20, 25),
+	BackgroundTransparency = 0.4,
+	Visible = false,
 })
-local ammoLabel = label({
-	Size = UDim2.fromOffset(360, 44),
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -20, 1, -106),
-	TextSize = 40,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Text = "",
-})
-
-local function updateWeapon()
-	local character = player.Character
-	local tool = character and character:FindFirstChildOfClass("Tool")
-	if not tool then
-		weaponLabel.Text = ""
-		ammoLabel.Text = ""
-		return
-	end
-	local stats = WeaponConfig.getStats(tool.Name, tool:GetAttribute("Rarity") or 1)
-	weaponLabel.Text = (if stats then stats.RarityName .. " " else "") .. tool.Name
-	weaponLabel.TextColor3 = if stats then stats.RarityColor else Color3.new(1, 1, 1)
-	local ammo = tool:GetAttribute("Ammo")
-	if tool:GetAttribute("Reloading") then
-		ammoLabel.Text = "Reloading..."
-		ammoLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
-	elseif ammo ~= nil then
-		ammoLabel.Text = ammo .. " / " .. (tool:GetAttribute("MagSize") or ammo)
-		ammoLabel.TextColor3 = if ammo == 0 then Color3.fromRGB(255, 90, 80) else Color3.new(1, 1, 1)
-	else
-		ammoLabel.Text = ""
-	end
-end
-game:GetService("RunService").Heartbeat:Connect(updateWeapon)
-
--- Match scoreboard (right side): everyone's kills, bots included
-local board = Instance.new("Frame")
-board.Size = UDim2.fromOffset(230, 0)
-board.AutomaticSize = Enum.AutomaticSize.Y
-board.AnchorPoint = Vector2.new(1, 0)
-board.Position = UDim2.new(1, -20, 0, 230)
-board.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-board.BackgroundTransparency = 0.4
-board.BorderSizePixel = 0
-board.Visible = false
-board.Parent = gui
+corner(board, UDim.new(0, 8))
 local boardLayout = Instance.new("UIListLayout")
 boardLayout.SortOrder = Enum.SortOrder.LayoutOrder
 boardLayout.Parent = board
@@ -382,7 +802,7 @@ local function updateBoard()
 			Text = string.format("%d. %s   %d / %d", i, entry.Name, entry.Kills, entry.Deaths),
 			TextSize = 16,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = if entry.Name == player.Name then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1),
+			TextColor3 = if entry.Name == player.Name then Color3.fromRGB(255, 230, 120) else WHITE,
 			LayoutOrder = i,
 			Parent = board,
 		})

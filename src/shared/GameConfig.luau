@@ -6,7 +6,12 @@ local GameConfig = {
 	RoundOverLength = 6, -- seconds the winner banner shows before going back to the lobby
 	KillsToWin = 15, -- first player to this many kills wins the match early
 
-	MaxHealth = 100,
+	-- Health and damage balance
+	MaxHealth = 200, -- everyone's health
+	DamageMultiplier = 1, -- makes every weapon stronger (above 1) or weaker (below 1)
+	RegenDelay = 5, -- seconds without taking damage before health starts coming back
+	RegenPerSecond = 20, -- health per second while regenerating (0 = no regeneration)
+	FieldOfView = 80, -- how wide you can see (Roblox's default is 70)
 	RespawnTime = 2, -- seconds before you come back after being eaten
 	SpawnShieldTime = 2, -- seconds of protection right after spawning
 
@@ -44,6 +49,18 @@ local GameConfig = {
 		DashCooldown = 1.5,
 
 		DoubleJumpPower = 48, -- upward speed of the second jump (Space in the air)
+
+		CrouchSpeed = 0.55, -- walking speed while crouched (hold C or Ctrl), 0.55 = 55%
+		ProneSpeed = 0.3, -- crawling speed while lying down (Z)
+	},
+
+	-- Sugar packet ability: press H to pour one into your mouth and heal
+	Sugar = {
+		Heal = 80, -- total health it gives back
+		HealTime = 3, -- seconds the healing takes (it starts after pouring)
+		PourTime = 1.2, -- seconds of pouring (you can't shoot while pouring)
+		Cooldown = 18, -- seconds before you can use it again
+		PourWalkSpeed = 0.6, -- walking speed while pouring (0.6 = 60%)
 	},
 }
 

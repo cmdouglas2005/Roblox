@@ -3,11 +3,21 @@
 -- A player's computer says "I fired this weapon at this spot". The server
 -- checks it's allowed (right weapon, fire rate, ammo), works out who got
 -- hit, and deals damage. Bots call CombatService.fire directly.
+--
+-- Effects (tracers, splats, explosions) are drawn by each player's computer:
+-- the server just tells them what to draw (see Vfx). The shooter's own
+-- computer draws its shot the instant they click, so it's skipped here.
+--
+-- The shooter's computer also sends a "seed" number so both sides pick the
+-- same random spread, and the shots you see are the shots that count.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.WeaponConfig)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local GameConfig = require(Shared.GameConfig)
+local WeaponConfig = require(Shared.WeaponConfig)
+local WeaponLooks = require(Shared.WeaponLooks)
 local StatusEffects = require(script.Parent.StatusEffects)
 local Vfx = require(script.Parent.Vfx)
 
@@ -23,7 +33,8 @@ export type Attacker = {
 local remotes: any -- the RemoteEvents folder made in Main
 local effectsFolder: Folder
 local lastFired: { [Tool]: number } = setmetatable({}, { __mode = "k" }) :: any
-local traps: { { Part: BasePart, Owner: Attacker, Stats: any } } = {}
+local traps: { { Model: Model, Position: Vector3, Owner: Attacker, Stats: any } } = {}
+local nextProjectileId = 0
 
 local statsCache: { [string]: any } = {}
 local function statsFor(tool: Tool)
@@ -68,12 +79,23 @@ local function allTargets(): { Model }
 end
 CombatService.allTargets = allTargets
 
-local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number, weaponName: string, headshot: boolean?)
-	if humanoid.Health <= 0 then
+local function rootOf(model: Instance?): BasePart?
+	if not model then
+		return nil
+	end
+	return model:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number, weaponName: string, headshot: boolean?, hitPosition: Vector3?)
+	if humanoid.Health <= 0 or amount <= 0 then
 		return
 	end
-	local victimModel = humanoid.Parent
+	local victimModel = humanoid.Parent :: Model
+	if victimModel:FindFirstChildOfClass("ForceField") then
+		return -- spawn shield
+	end
 	local isSelf = victimModel == attacker.Character
+	humanoid:SetAttribute("LastDamagedAt", os.clock()) -- pauses health regen
 	if not isSelf then
 		-- Remember who hit them so the right person gets the kill
 		humanoid:SetAttribute("LastAttacker", attacker.Name)
@@ -81,8 +103,18 @@ local function dealDamage(attacker: Attacker, humanoid: Humanoid, amount: number
 		humanoid:SetAttribute("LastHitTime", os.clock())
 	end
 	humanoid:TakeDamage(amount)
+
+	local victimRoot = rootOf(victimModel)
+	local where = hitPosition or (victimRoot and victimRoot.Position) or Vector3.zero
 	if not isSelf and attacker.Player then
-		remotes.HitConfirm:FireClient(attacker.Player, humanoid.Health <= 0, headshot == true)
+		-- Hit marker, damage number and kill sound on the shooter's screen
+		remotes.HitConfirm:FireClient(attacker.Player, humanoid.Health <= 0, headshot == true, amount, where, victimModel.Name)
+	end
+	local victimPlayer = Players:GetPlayerFromCharacter(victimModel)
+	if victimPlayer then
+		-- Red flash and an arrow pointing at whoever hit you
+		local attackerRoot = rootOf(attacker.Character)
+		remotes.Damaged:FireClient(victimPlayer, if attackerRoot then attackerRoot.Position else where, amount)
 	end
 end
 
@@ -100,7 +132,7 @@ local function push(target: Model, velocity: Vector3)
 		-- Players move their own characters, so ask their computer to push
 		remotes.Knockback:FireClient(player, velocity)
 	else
-		local root = target:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local root = rootOf(target)
 		if root then
 			root.AssemblyLinearVelocity += velocity
 		end
@@ -114,71 +146,78 @@ local function rayParamsFor(character: Model): RaycastParams
 	return params
 end
 
-local function aimWithSpread(origin: Vector3, direction: Vector3, spread: number): Vector3
-	if spread <= 0 then
-		return direction
-	end
-	local aim = CFrame.lookAt(origin, origin + direction)
-		* CFrame.Angles((math.random() - 0.5) * 2 * spread, (math.random() - 0.5) * 2 * spread, 0)
-	return aim.LookVector
-end
+local spreadDirection = WeaponConfig.spreadDirection
 
+-- Where shots leave the weapon (the tip of the food)
 local function muzzleOf(tool: Tool, fallback: Vector3): Vector3
 	local handle = tool:FindFirstChild("Handle") :: BasePart?
-	return if handle then handle.Position else fallback
+	if not handle then
+		return fallback
+	end
+	local look = WeaponLooks.Models[tool.Name]
+	if look and look.Muzzle then
+		return handle.CFrame:PointToWorldSpace(look.Muzzle)
+	end
+	return handle.Position
 end
 
-local function fireHitscanOnce(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
+local function fireHitscanOnce(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3, rng: Random)
 	local params = rayParamsFor(attacker.Character)
-	local hits: { [Humanoid]: { Damage: number, Headshot: boolean } } = {}
+	local hits: { [Humanoid]: { Damage: number, Headshot: boolean, Position: Vector3 } } = {}
 	local color = stats.ProjectileColor or Color3.new(1, 1, 1)
 	local start = muzzleOf(tool, origin)
+	local except = attacker.Player -- their computer already drew this shot
 
+	Vfx.muzzleFlash(except, start, color)
 	for _ = 1, stats.Pellets or 1 do
-		local dir = aimWithSpread(origin, direction, stats.Spread or 0)
+		local dir = spreadDirection(origin, direction, stats.Spread or 0, rng)
 		local result = workspace:Raycast(origin, dir * stats.Range, params)
 		local hitPosition = if result then result.Position else origin + dir * stats.Range
-		Vfx.tracer(start, hitPosition, color, if stats.Pellets then 0.08 else 0.15)
+		Vfx.tracer(except, start, hitPosition, color, if stats.Pellets then 0.08 else 0.14)
 		if result then
 			local humanoid = getHumanoid(result.Instance)
 			if humanoid then
 				local headshot = result.Instance.Name == "Head"
-				local damage = stats.Damage * (if headshot then (stats.HeadshotMultiplier or 1) else 1)
-				local entry = hits[humanoid] or { Damage = 0, Headshot = false }
+				local distance = (result.Position - origin).Magnitude
+				local damage = stats.Damage
+					* (if headshot then (stats.HeadshotMultiplier or 1) else 1)
+					* WeaponConfig.falloff(stats, distance)
+				local entry = hits[humanoid] or { Damage = 0, Headshot = false, Position = result.Position }
 				entry.Damage += damage
 				entry.Headshot = entry.Headshot or headshot
 				hits[humanoid] = entry
-				Vfx.impact(result.Position, color)
+				Vfx.impact(except, result.Position, color)
 			else
-				Vfx.splat(result.Position, result.Normal, color, if stats.Pellets then 0.6 else 1.2)
+				Vfx.splat(except, result.Position, result.Normal, color, if stats.Pellets then 0.6 else 1.1)
 			end
 		end
 	end
 
 	for humanoid, entry in hits do
-		dealDamage(attacker, humanoid, entry.Damage, tool.Name, entry.Headshot)
+		dealDamage(attacker, humanoid, entry.Damage, tool.Name, entry.Headshot, entry.Position)
 		applyEffect(attacker, humanoid, stats)
 	end
 end
 
-local function fireHitscan(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
+local function fireHitscan(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3, seed: number)
 	local burst = stats.Burst or 1
-	fireHitscanOnce(attacker, tool, stats, origin, direction)
-	for _ = 2, burst do
+	fireHitscanOnce(attacker, tool, stats, origin, direction, Random.new(seed))
+	for k = 2, burst do
 		task.wait(stats.BurstDelay or 0.06)
 		local head = attacker.Character:FindFirstChild("Head") :: BasePart?
 		if not head or tool.Parent ~= attacker.Character then
 			return
 		end
-		fireHitscanOnce(attacker, tool, stats, head.Position, direction)
+		fireHitscanOnce(attacker, tool, stats, head.Position, direction, Random.new(seed + k - 1))
 	end
 end
 
 local function explode(attacker: Attacker, position: Vector3, stats)
-	Vfx.explosion(position, stats.Radius, stats.ProjectileColor or stats.Look.Color, stats.SplashColor or (stats.Effect and WeaponConfig.EffectColors[stats.Effect.Type]))
+	local splash = stats.SplashColor or (stats.Effect and WeaponConfig.EffectColors[stats.Effect.Type])
+	Vfx.explosion(position, stats.Radius, stats.ProjectileColor or stats.Look.Color, splash)
 
 	for _, target in allTargets() do
-		local root = target:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local root = rootOf(target)
 		local humanoid = target:FindFirstChildOfClass("Humanoid")
 		if root and humanoid and humanoid.Health > 0 then
 			local offset = root.Position - position
@@ -189,7 +228,7 @@ local function explode(attacker: Attacker, position: Vector3, stats)
 					damage *= stats.SelfDamageMultiplier or 1
 				end
 				if damage > 0 then
-					dealDamage(attacker, humanoid, damage, stats.Name)
+					dealDamage(attacker, humanoid, damage, stats.Name, false, root.Position)
 				end
 				applyEffect(attacker, humanoid, stats)
 				local away = if distance < 0.1 then Vector3.new(0, 1, 0) else offset.Unit
@@ -202,38 +241,20 @@ end
 local function fireProjectile(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
 	local position = origin + direction * 2.5
 	local velocity = direction * stats.Speed + Vector3.new(0, if stats.Slot == "Throwable" then 12 else 0, 0)
-	local gravity = Vector3.new(0, -workspace.Gravity * (stats.GravityScale or 1), 0)
+	local gravityScale = stats.GravityScale or 1
+	local gravity = Vector3.new(0, -workspace.Gravity * gravityScale, 0)
 	local params = rayParamsFor(attacker.Character)
-	local size = stats.ProjectileSize or 1.5
 
-	local ball = Instance.new("Part")
-	ball.Name = "Projectile"
-	ball.Shape = Enum.PartType.Ball
-	ball.Size = Vector3.new(size, size, size)
-	ball.Color = stats.ProjectileColor or stats.Look.Color
-	ball.Anchored = true
-	ball.CanCollide = false
-	ball.CanQuery = false
-	ball.CanTouch = false
-	ball.Position = position
-	ball.Parent = effectsFolder
-	local trailA = Instance.new("Attachment")
-	trailA.Position = Vector3.new(0, size * 0.3, 0)
-	trailA.Parent = ball
-	local trailB = Instance.new("Attachment")
-	trailB.Position = Vector3.new(0, -size * 0.3, 0)
-	trailB.Parent = ball
-	local trail = Instance.new("Trail")
-	trail.Attachment0 = trailA
-	trail.Attachment1 = trailB
-	trail.Color = ColorSequence.new(ball.Color)
-	trail.Lifetime = 0.25
-	trail.Transparency = NumberSequence.new(0.3, 1)
-	trail.Parent = ball
+	nextProjectileId += 1
+	local id = nextProjectileId
+	if stats.Slot ~= "Throwable" then
+		Vfx.muzzleFlash(attacker.Player, muzzleOf(tool, origin), stats.ProjectileColor or Color3.new(1, 1, 1))
+	end
+	-- Every computer moves its own copy of the flying food; the server only
+	-- checks what it hits
+	Vfx.projectileStart(id, position, velocity, gravityScale, stats.Name, stats.Lifetime)
 
-	-- Move the projectile ourselves each frame and check if it hit anything
 	local age = 0
-	local spin = 0
 	local connection
 	connection = RunService.Heartbeat:Connect(function(dt)
 		age += dt
@@ -241,23 +262,21 @@ local function fireProjectile(attacker: Attacker, tool: Tool, stats, origin: Vec
 		local result = workspace:Raycast(position, step, params)
 		if result or age > stats.Lifetime then
 			connection:Disconnect()
-			ball:Destroy()
 			local hitAt = if result then result.Position else position
+			Vfx.projectileEnd(id, hitAt)
 			if result and not getHumanoid(result.Instance) then
-				Vfx.splat(result.Position, result.Normal, stats.SplashColor or ball.Color, 5)
+				Vfx.splat(nil, result.Position, result.Normal, stats.SplashColor or stats.ProjectileColor or stats.Look.Color, 5)
 			end
 			explode(attacker, hitAt, stats)
 			return
 		end
 		position += step
 		velocity += gravity * dt
-		spin += dt * 10
-		ball.CFrame = CFrame.new(position) * CFrame.Angles(spin, spin * 0.7, 0)
 	end)
 end
 
 local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3, direction: Vector3)
-	-- Quick swing animation by tilting the grip
+	-- Quick swing for everyone else to see, by tilting the grip
 	local originalGrip = tool.Grip
 	tool.Grip = originalGrip * CFrame.Angles(math.rad(-70), 0, 0)
 	task.delay(0.15, function()
@@ -270,7 +289,7 @@ local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3
 	local bestHumanoid, bestRoot, bestDistance = nil, nil, math.huge
 	for _, target in allTargets() do
 		if target ~= attacker.Character then
-			local root = target:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local root = rootOf(target)
 			local humanoid = target:FindFirstChildOfClass("Humanoid")
 			if root and humanoid and humanoid.Health > 0 then
 				local offset = root.Position - origin
@@ -283,7 +302,7 @@ local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3
 	end
 
 	if bestHumanoid and bestRoot then
-		dealDamage(attacker, bestHumanoid, stats.Damage, tool.Name)
+		dealDamage(attacker, bestHumanoid, stats.Damage, tool.Name, false, bestRoot.Position)
 		applyEffect(attacker, bestHumanoid, stats)
 		Vfx.bonk(bestRoot.Position)
 		local flat = Vector3.new(direction.X, 0, direction.Z)
@@ -304,42 +323,36 @@ local function placeTrap(attacker: Attacker, tool: Tool, stats, origin: Vector3,
 		return
 	end
 
-	local look = stats.Look
-	local trap = Instance.new("Part")
-	trap.Name = "Trap"
-	trap.Shape = if look.Shape == "Cylinder" then Enum.PartType.Cylinder else Enum.PartType.Block
-	trap.Size = look.Size
-	trap.Color = look.Color
-	trap.Material = Enum.Material.SmoothPlastic
-	trap.Anchored = true
-	trap.CanCollide = false
-	trap.CanQuery = false
-	local rotation = if look.Shape == "Cylinder" then CFrame.Angles(0, 0, math.rad(90)) else CFrame.Angles(0, math.random() * 6.28, 0)
-	local height = if look.Shape == "Cylinder" then look.Size.X else look.Size.Y
-	trap.CFrame = CFrame.new(result.Position + Vector3.new(0, height / 2, 0)) * rotation
-	trap.Parent = workspace:FindFirstChild("Arena") or effectsFolder
+	local model = WeaponLooks.build(stats.Name, true, stats.Look)
+	if not model then
+		return
+	end
+	model.Name = "Trap"
+	local _, extents = model:GetBoundingBox()
+	local cf = CFrame.new(result.Position + Vector3.new(0, extents.Y / 2, 0)) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+	model:PivotTo(cf)
+	model.Parent = workspace:FindFirstChild("Arena") or effectsFolder
 
-	local entry = { Part = trap, Owner = attacker, Stats = stats }
-	table.insert(traps, entry)
+	table.insert(traps, { Model = model, Position = result.Position, Owner = attacker, Stats = stats })
 	task.delay(stats.TrapLifetime or 60, function()
-		trap:Destroy()
+		model:Destroy()
 	end)
 end
 
--- Check every few frames whether anyone walked onto a trap
+-- Check a few times a second whether anyone walked onto a trap
 local function updateTraps()
 	for i = #traps, 1, -1 do
 		local entry = traps[i]
-		if entry.Part.Parent == nil then
+		if entry.Model.Parent == nil then
 			table.remove(traps, i)
 			continue
 		end
 		for _, target in allTargets() do
 			if target ~= entry.Owner.Character then
-				local root = target:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local root = rootOf(target)
 				local humanoid = target:FindFirstChildOfClass("Humanoid")
-				if root and humanoid and humanoid.Health > 0 and (root.Position - entry.Part.Position).Magnitude <= entry.Stats.TriggerRadius + 2.5 then
-					dealDamage(entry.Owner, humanoid, entry.Stats.Damage or 0, entry.Stats.Name)
+				if root and humanoid and humanoid.Health > 0 and (root.Position - entry.Position).Magnitude <= entry.Stats.TriggerRadius + 2.5 then
+					dealDamage(entry.Owner, humanoid, entry.Stats.Damage or 0, entry.Stats.Name, false, root.Position)
 					applyEffect(entry.Owner, humanoid, entry.Stats)
 					if entry.Stats.Effect and entry.Stats.Effect.Type == "Slip" then
 						local slide = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
@@ -348,8 +361,8 @@ local function updateTraps()
 						end
 						push(target, slide.Unit * 30 + Vector3.new(0, 15, 0))
 					end
-					Vfx.bonk(entry.Part.Position)
-					entry.Part:Destroy()
+					Vfx.bonk(entry.Position)
+					entry.Model:Destroy()
 					table.remove(traps, i)
 					break
 				end
@@ -358,15 +371,27 @@ local function updateTraps()
 	end
 end
 
-local fireByKind = {
-	hitscan = fireHitscan,
-	projectile = fireProjectile,
-	melee = swingMelee,
-	trap = placeTrap,
-}
+-- Health comes back after a few seconds without taking damage
+local function updateRegen(dt: number)
+	local perSecond = GameConfig.RegenPerSecond or 0
+	if perSecond <= 0 then
+		return
+	end
+	local now = os.clock()
+	for _, target in allTargets() do
+		local humanoid = target:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 and humanoid.Health < humanoid.MaxHealth then
+			local last = humanoid:GetAttribute("LastDamagedAt") or 0
+			if now - last >= (GameConfig.RegenDelay or 5) then
+				humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + perSecond * dt)
+			end
+		end
+	end
+end
 
 -- Fire a weapon. Returns true if it fired.
-function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3): boolean
+-- seed: the shooter's random number for spread (bots leave it out)
+function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, seed: number?): boolean
 	local stats = statsFor(tool)
 	if not stats then
 		return false
@@ -380,10 +405,19 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3): 
 	if tool:GetAttribute("Reloading") then
 		return false
 	end
+	if (character:GetAttribute("SugarPouringUntil") or 0) > workspace:GetServerTimeNow() then
+		return false -- busy pouring a sugar packet
+	end
 
 	-- Fire rate check (a little forgiving for network lag)
 	local now = os.clock()
 	if now - (lastFired[tool] or 0) < stats.Cooldown * 0.8 then
+		return false
+	end
+
+	local origin = head.Position
+	local offset = aimPoint - origin
+	if offset.Magnitude < 0.1 then
 		return false
 	end
 
@@ -397,21 +431,20 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3): 
 	end
 	lastFired[tool] = now
 
-	local origin = head.Position
-	local offset = aimPoint - origin
-	if offset.Magnitude < 0.1 then
-		return false
-	end
-
 	local handle = tool:FindFirstChild("Handle")
 	local fireSound = handle and handle:FindFirstChild("FireSound")
 	if fireSound and fireSound:IsA("Sound") then
 		fireSound:Play()
 	end
 
-	local fire = fireByKind[stats.Kind]
-	if fire then
-		task.spawn(fire, attacker, tool, stats, origin, offset.Unit)
+	if stats.Kind == "hitscan" then
+		task.spawn(fireHitscan, attacker, tool, stats, origin, offset.Unit, seed or math.random(1, 2 ^ 30))
+	elseif stats.Kind == "projectile" then
+		task.spawn(fireProjectile, attacker, tool, stats, origin, offset.Unit)
+	elseif stats.Kind == "melee" then
+		task.spawn(swingMelee, attacker, tool, stats, origin, offset.Unit)
+	elseif stats.Kind == "trap" then
+		task.spawn(placeTrap, attacker, tool, stats, origin, offset.Unit)
 	end
 	return true
 end
@@ -436,7 +469,7 @@ end
 
 function CombatService.clearTraps()
 	for _, entry in traps do
-		entry.Part:Destroy()
+		entry.Model:Destroy()
 	end
 	table.clear(traps)
 end
@@ -451,17 +484,24 @@ end
 
 function CombatService.init(remoteFolder: Folder)
 	remotes = remoteFolder
-	effectsFolder = Vfx.init()
+	effectsFolder = Vfx.init(remoteFolder)
 
-	remotes.FireWeapon.OnServerEvent:Connect(function(player: Player, weaponName: any, aimPoint: any)
+	remotes.FireWeapon.OnServerEvent:Connect(function(player: Player, weaponName: any, aimPoint: any, seed: any)
 		-- Never trust what the client sends: check everything
 		if typeof(weaponName) ~= "string" or typeof(aimPoint) ~= "Vector3" then
 			return
 		end
+		if aimPoint ~= aimPoint then
+			return -- NaN
+		end
+		local cleanSeed: number? = nil
+		if typeof(seed) == "number" and seed == seed then
+			cleanSeed = math.floor(math.clamp(seed, 0, 2 ^ 30))
+		end
 		local attacker = playerAttacker(player)
 		local tool = attacker and attacker.Character:FindFirstChild(weaponName)
 		if attacker and tool and tool:IsA("Tool") then
-			CombatService.fire(attacker, tool, aimPoint)
+			CombatService.fire(attacker, tool, aimPoint, cleanSeed)
 		end
 	end)
 
@@ -473,12 +513,17 @@ function CombatService.init(remoteFolder: Folder)
 		end
 	end)
 
-	local timer = 0
+	local trapTimer, regenTimer = 0, 0
 	RunService.Heartbeat:Connect(function(dt)
-		timer += dt
-		if timer >= 0.1 then
-			timer = 0
+		trapTimer += dt
+		if trapTimer >= 0.1 then
+			trapTimer = 0
 			updateTraps()
+		end
+		regenTimer += dt
+		if regenTimer >= 0.25 then
+			updateRegen(regenTimer)
+			regenTimer = 0
 		end
 	end)
 end

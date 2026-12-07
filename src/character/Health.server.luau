@@ -1,0 +1,3 @@
+-- This replaces Roblox's built-in "Health" script (which slowly heals you
+-- all the time). Healing is handled by the game instead: see RegenDelay and
+-- RegenPerSecond in GameConfig.
