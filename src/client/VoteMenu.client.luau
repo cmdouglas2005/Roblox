@@ -1,5 +1,8 @@
--- VoteMenu: the pop-up menu in the lobby where you vote for the next map
--- and game mode. It opens by itself between matches. Press V to hide it.
+-- VoteMenu: the pop-up menu in the lobby where you vote for the next map.
+-- Everyone gets one vote; clicking another map moves it. The game mode is
+-- picked at random each match (see GameConfig.Modes).
+-- It opens by itself between matches. Close it with X (or V), and bring it
+-- back with the VOTE button (or V).
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -7,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
+local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castVote = remotes:WaitForChild("CastVote") :: RemoteEvent
 
@@ -20,7 +24,7 @@ gui.DisplayOrder = 5
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(700, 330),
+	Size = UDim2.fromOffset(700, 214),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -30),
 	BackgroundTransparency = 0.08,
@@ -30,85 +34,99 @@ local panel = UiKit.frame({
 UiKit.corner(panel, 14)
 UiKit.stroke(panel, UiKit.Accent, 3)
 
--- A "modal" button frees the mouse from first-person while the menu is open
-local modal = Instance.new("TextButton")
-modal.Modal = true
-modal.BackgroundTransparency = 1
-modal.Text = ""
-modal.Size = UDim2.fromOffset(0, 0)
-modal.Parent = panel
+UiKit.freeMouse(panel) -- frees the mouse from first person while it's open
 
 local title = UiKit.text({
 	Size = UDim2.new(1, -20, 0, 40),
 	Position = UDim2.fromOffset(10, 6),
 	TextSize = 28,
 	TextColor3 = UiKit.Accent,
-	Text = "VOTE FOR THE NEXT MATCH",
+	Text = "VOTE FOR THE NEXT MAP",
 	Parent = panel,
 })
 local timerLabel = UiKit.text({
-	Size = UDim2.fromOffset(200, 40),
+	Size = UDim2.fromOffset(160, 40),
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, 6),
+	Position = UDim2.new(1, -62, 0, 6),
 	TextSize = 22,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Text = "",
 	Parent = panel,
 })
-UiKit.text({
-	Size = UDim2.new(1, -20, 0, 20),
-	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 10, 1, -6),
-	TextSize = 14,
-	TextTransparency = 0.3,
-	Text = "Click to vote. Press V to hide or show this menu. Press B for the Store.",
+local closeButton = UiKit.button({
+	Size = UDim2.fromOffset(38, 38),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 8),
+	BackgroundColor3 = UiKit.Bad,
+	Text = "X",
+	TextSize = 22,
 	Parent = panel,
 })
 
-local function makeRow(labelText: string, y: number): Frame
-	UiKit.text({
-		Size = UDim2.new(1, -20, 0, 24),
-		Position = UDim2.fromOffset(14, y),
-		TextSize = 20,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = labelText,
-		Parent = panel,
-	})
-	local row = UiKit.frame({
-		Size = UDim2.new(1, -28, 0, 96),
-		Position = UDim2.fromOffset(14, y + 28),
-		BackgroundTransparency = 1,
-		Parent = panel,
-	})
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.Padding = UDim.new(0, 10)
-	layout.Parent = row
-	return row
+local modeNames = {}
+for _, mode in GameConfig.Modes do
+	table.insert(modeNames, mode.Name)
 end
+UiKit.text({
+	Size = UDim2.new(1, -20, 0, 20),
+	Position = UDim2.fromOffset(10, 154),
+	TextSize = 16,
+	TextColor3 = UiKit.Accent,
+	Text = "Mode: random each match (" .. table.concat(modeNames, " or ") .. ")",
+	Parent = panel,
+})
+UiKit.text({
+	Size = UDim2.new(1, -20, 0, 20),
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 10, 1, -8),
+	TextSize = 14,
+	TextTransparency = 0.3,
+	Text = "You get one vote: click another map to move it.   V: close or open   B: Store   L: Loadout",
+	Parent = panel,
+})
 
-local mapRow = makeRow("Map", 50)
-local modeRow = makeRow("Mode", 176)
+-- Brings the menu back after you close it
+local openButton = UiKit.button({
+	Size = UDim2.fromOffset(150, 44),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -30),
+	Text = "VOTE (V)",
+	TextSize = 22,
+	TextColor3 = Color3.fromRGB(40, 30, 20),
+	Visible = false,
+	Parent = gui,
+})
 
-local myVote = { Map = nil :: string?, Mode = nil :: string? }
-local cards: { [string]: { Button: TextButton, Votes: TextLabel, Stroke: UIStroke, Kind: string, Name: string } } = {}
+local mapRow = UiKit.frame({
+	Size = UDim2.new(1, -28, 0, 96),
+	Position = UDim2.fromOffset(14, 52),
+	BackgroundTransparency = 1,
+	Parent = panel,
+})
+local rowLayout = Instance.new("UIListLayout")
+rowLayout.FillDirection = Enum.FillDirection.Horizontal
+rowLayout.Padding = UDim.new(0, 10)
+rowLayout.Parent = mapRow
+
+local myVote: string? = nil
+local cards: { [string]: { Button: TextButton, Votes: TextLabel, Stroke: UIStroke } } = {}
 
 local function refreshSelection()
-	for _, card in cards do
-		local selected = myVote[card.Kind] == card.Name
+	for name, card in cards do
+		local selected = myVote == name
 		card.Stroke.Color = if selected then UiKit.Accent else Color3.fromRGB(80, 70, 90)
 		card.Stroke.Thickness = if selected then 4 else 2
 	end
 end
 
-local function makeCard(row: Frame, kind: string, option, count: number)
-	local width = math.floor((row.AbsoluteSize.X - 10 * (count - 1)) / math.max(count, 1))
-	width = math.clamp(width, 150, 300)
+local function makeCard(option, count: number)
+	local width = math.floor((mapRow.AbsoluteSize.X - 10 * (count - 1)) / math.max(count, 1))
+	width = math.clamp(width, 140, 300)
 	local button = UiKit.button({
 		Size = UDim2.fromOffset(width, 96),
 		BackgroundColor3 = UiKit.Card,
 		Text = "",
-		Parent = row,
+		Parent = mapRow,
 	})
 	local stroke = UiKit.stroke(button, Color3.fromRGB(80, 70, 90), 2)
 	UiKit.text({
@@ -137,11 +155,11 @@ local function makeCard(row: Frame, kind: string, option, count: number)
 		Parent = button,
 	})
 	button.MouseButton1Click:Connect(function()
-		myVote[kind] = option.Name
-		castVote:FireServer(kind, option.Name)
+		myVote = option.Name
+		castVote:FireServer("Map", option.Name)
 		refreshSelection()
 	end)
-	cards[kind .. ":" .. option.Name] = { Button = button, Votes = votes, Stroke = stroke, Kind = kind, Name = option.Name }
+	cards[option.Name] = { Button = button, Votes = votes, Stroke = stroke }
 end
 
 local function buildOptions()
@@ -155,10 +173,7 @@ local function buildOptions()
 	end
 	local options = HttpService:JSONDecode(raw)
 	for _, option in options.Maps do
-		makeCard(mapRow, "Map", option, #options.Maps)
-	end
-	for _, option in options.Modes do
-		makeCard(modeRow, "Mode", option, #options.Modes)
+		makeCard(option, #options.Maps)
 	end
 	refreshSelection()
 end
@@ -169,25 +184,31 @@ local function refreshCounts()
 		return
 	end
 	local counts = HttpService:JSONDecode(raw)
-	for _, card in cards do
-		local list = if card.Kind == "Map" then counts.Maps else counts.Modes
-		local n = list[card.Name] or 0
+	for name, card in cards do
+		local n = (counts.Maps or {})[name] or 0
 		card.Votes.Text = n .. (if n == 1 then " vote" else " votes")
 	end
 end
 
-local hiddenByPlayer = false
+local closedByPlayer = false
 local function refreshVisible()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local isVoting = state == "Intermission"
 	if not isVoting then
-		hiddenByPlayer = false
-		myVote.Map = nil
-		myVote.Mode = nil
+		closedByPlayer = false
+		myVote = nil
 		refreshSelection()
 	end
-	panel.Visible = isVoting and not hiddenByPlayer
+	panel.Visible = isVoting and not closedByPlayer
+	openButton.Visible = isVoting and closedByPlayer
 	timerLabel.Text = if isVoting then ("Starts in " .. (ReplicatedStorage:GetAttribute("TimeLeft") or 0)) else ""
+end
+
+local function setClosed(closed: boolean)
+	if ReplicatedStorage:GetAttribute("RoundState") == "Intermission" then
+		closedByPlayer = closed
+		refreshVisible()
+	end
 end
 
 ReplicatedStorage:GetAttributeChangedSignal("VoteOptions"):Connect(buildOptions)
@@ -195,12 +216,15 @@ ReplicatedStorage:GetAttributeChangedSignal("VoteCounts"):Connect(refreshCounts)
 ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(refreshVisible)
 ReplicatedStorage:GetAttributeChangedSignal("TimeLeft"):Connect(refreshVisible)
 
+closeButton.MouseButton1Click:Connect(function()
+	setClosed(true)
+end)
+openButton.MouseButton1Click:Connect(function()
+	setClosed(false)
+end)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == Enum.KeyCode.V then
-		if ReplicatedStorage:GetAttribute("RoundState") == "Intermission" then
-			hiddenByPlayer = not hiddenByPlayer
-			refreshVisible()
-		end
+		setClosed(not closedByPlayer)
 	end
 end)
 
@@ -210,4 +234,4 @@ task.wait()
 buildOptions()
 refreshCounts()
 refreshVisible()
-title.Text = "VOTE FOR THE NEXT MATCH"
+title.Text = "VOTE FOR THE NEXT MAP"

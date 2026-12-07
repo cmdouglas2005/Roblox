@@ -115,7 +115,7 @@ function DataService.getLoadout(player: Player): { { Name: string, Rarity: numbe
 	for _, slot in WeaponConfig.Slots do
 		local name = loadout[slot]
 		if name and WeaponConfig.Weapons[name] then
-			local rarity = if data then data.Tiers[name] or 1 else 1
+			local rarity = if data and slot ~= "Throwable" then data.Tiers[name] or 1 else 1
 			table.insert(list, { Name = name, Rarity = math.max(rarity, 1) })
 		end
 	end
@@ -131,18 +131,33 @@ function DataService.addCoins(player: Player, amount: number)
 	publish(player)
 end
 
--- Store actions from the store menu. Returns ok, message.
+-- The store and loadout work in the lobby: between matches, or during a
+-- match after going back to the lobby
+function DataService.inLobby(player: Player): boolean
+	return ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
+end
+
+-- Actions from the store and loadout menus. Returns ok, message.
 --   "Buy"     buy a weapon you don't own (you get it at Common)
 --   "Upgrade" move a weapon you own up one rarity
---   "Equip"   put a weapon you own in its loadout slot
+--   "Equip"   put a weapon you own (or any ability) in its loadout slot
 function DataService.storeAction(player: Player, action: string, weaponName: string): (boolean, string)
-	if ReplicatedStorage:GetAttribute("RoundState") ~= "Intermission" then
-		return false, "The store only opens in the lobby."
+	if not DataService.inLobby(player) then
+		return false, "You can only change this in the lobby."
 	end
 	local data = loaded[player]
 	local weapon = WeaponConfig.Weapons[weaponName]
 	if not data or not weapon then
 		return false, "That isn't in the store."
+	end
+	if weapon.Slot == "Throwable" then
+		-- Abilities are free: everyone can pick any of them
+		if action ~= "Equip" then
+			return false, "Abilities are free. Pick one in your Loadout."
+		end
+		data.Loadout.Throwable = weaponName
+		publish(player)
+		return true, weaponName .. " is your ability for your next life."
 	end
 	local owned = data.Tiers[weaponName] or 0
 	local currency = GameConfig.CurrencyName

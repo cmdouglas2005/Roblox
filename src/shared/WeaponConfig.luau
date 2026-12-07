@@ -4,7 +4,9 @@
 -- Each weapon has:
 --   Icon      an emoji shown in the kill feed
 --   Slot      which loadout slot it goes in: "Primary", "Secondary", "Melee" or
---             "Throwable" (thrown with G; MagSize is how many you carry per life)
+--             "Throwable". Throwables are abilities: everyone can pick one in the
+--             Loadout menu for free, you throw it with G, and it recharges after
+--             AbilityCooldown seconds.
 --   Class     e.g. "Assault Rifle", "Shotgun" (shown in the store)
 --   Faction   which restaurant makes it (gives a small bonus, see Factions below)
 --   Kind      how it works:
@@ -13,6 +15,7 @@
 --               "melee"      a close-range swing
 --               "trap"       placed on the floor, goes off when an enemy walks near
 --   Price     cost in the store (0 = everyone owns it from the start)
+--   AbilityCooldown  (throwables) seconds before you can throw it again
 --   Effect    (optional) a status effect it puts on whoever it hits, see Effects below
 --   FalloffStart, FalloffEnd, FalloffMin  (optional, guns) damage drops after
 --             FalloffStart studs, down to FalloffMin (0.5 = half) at FalloffEnd studs
@@ -66,11 +69,17 @@ WeaponConfig.EffectColors = {
 	Slip = Color3.fromRGB(255, 230, 80),
 }
 
--- Loadout slots (the store's tabs). You pick one weapon for each.
+-- Loadout slots. You pick one weapon (or ability) for each in the Loadout menu.
 WeaponConfig.Slots = { "Primary", "Secondary", "Melee", "Throwable" }
 
--- The slots that go in your hotbar (keys 1, 2, 3). Your throwable isn't in
--- the hotbar: you throw it with G, and the screen shows how many you have.
+-- What each slot is called on screen
+WeaponConfig.SlotNames = { Primary = "Primary", Secondary = "Secondary", Melee = "Melee", Throwable = "Ability" }
+
+-- The slots the store sells (abilities are free, so they aren't in it)
+WeaponConfig.StoreSlots = { "Primary", "Secondary", "Melee" }
+
+-- The slots that go in your hotbar (keys 1, 2, 3). Your ability isn't in
+-- the hotbar: you throw it with G, and the screen shows when it's ready.
 WeaponConfig.HotbarSlots = { "Primary", "Secondary", "Melee" }
 
 -- What everyone has equipped until they choose something else
@@ -154,7 +163,7 @@ WeaponConfig.Weapons = {
 		Slot = "Primary", Class = "Rocket Launcher", Faction = "Mexican Grill", Kind = "projectile",
 		Price = 600,
 		Description = "Launches explosive burritos that leave you burning.",
-		Damage = 140, Radius = 12, SelfDamageMultiplier = 0.4, Cooldown = 1, Automatic = false,
+		Damage = 140, Radius = 12, Cooldown = 1, Automatic = false,
 		Range = 300, Speed = 90, GravityScale = 0.1, Lifetime = 4, MagSize = 1, ReloadTime = 2.2,
 		Effect = { Type = "Burn", Damage = 5, Ticks = 4, Interval = 0.5 },
 		Look = { Shape = "Cylinder", Size = Vector3.new(3, 1.4, 1.4), Color = Color3.fromRGB(235, 210, 160), Accent = Color3.fromRGB(150, 90, 50) },
@@ -223,10 +232,10 @@ WeaponConfig.Weapons = {
 	["Meatball"] = {
 		Icon = "🧆",
 		Slot = "Throwable", Class = "Grenade", Faction = "Pizzeria", Kind = "projectile",
-		Price = 0,
-		Description = "A standard explosive grenade. 2 per life.",
-		Damage = 130, Radius = 12, SelfDamageMultiplier = 0.5, Cooldown = 0.8, Automatic = false,
-		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3, MagSize = 2,
+		Price = 0, AbilityCooldown = 12,
+		Description = "A standard explosive meatball grenade.",
+		Damage = 130, Radius = 12, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3,
 		Look = { Shape = "Ball", Size = Vector3.new(1.2, 1.2, 1.2), Color = Color3.fromRGB(120, 60, 40), Accent = Color3.fromRGB(200, 40, 30) },
 		ProjectileColor = Color3.fromRGB(120, 60, 40), ProjectileSize = 1.2,
 		Sound = "rbxasset://sounds/swordlunge.wav",
@@ -234,10 +243,10 @@ WeaponConfig.Weapons = {
 	["Slushie"] = {
 		Icon = "🥤",
 		Slot = "Throwable", Class = "Freeze Grenade", Faction = "Ice Cream Parlor", Kind = "projectile",
-		Price = 250,
-		Description = "Freezes everyone in the splash so they move slowly. 2 per life.",
-		Damage = 35, Radius = 14, SelfDamageMultiplier = 0, Cooldown = 0.8, Automatic = false,
-		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3, MagSize = 2,
+		Price = 0, AbilityCooldown = 15,
+		Description = "Freezes everyone in the splash so they move slowly.",
+		Damage = 35, Radius = 14, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 70, GravityScale = 1, Lifetime = 3,
 		Effect = { Type = "Slow", Amount = 0.4, Duration = 3 },
 		Look = { Shape = "Cylinder", Size = Vector3.new(1.6, 1, 1), Color = Color3.fromRGB(60, 150, 255), Accent = Color3.fromRGB(255, 80, 120) },
 		ProjectileColor = Color3.fromRGB(120, 200, 255), ProjectileSize = 1.2,
@@ -246,10 +255,10 @@ WeaponConfig.Weapons = {
 	["Watermelon"] = {
 		Icon = "🍉",
 		Slot = "Throwable", Class = "Heavy Grenade", Faction = "Pretzel Stand", Kind = "projectile",
-		Price = 350,
-		Description = "Heavy and short-range, but a huge splash. 1 per life.",
-		Damage = 160, Radius = 16, SelfDamageMultiplier = 0.5, Cooldown = 0.8, Automatic = false,
-		Range = 200, Speed = 55, GravityScale = 1.3, Lifetime = 3, MagSize = 1,
+		Price = 0, AbilityCooldown = 20,
+		Description = "Heavy and short-range, but a huge splash.",
+		Damage = 160, Radius = 16, Cooldown = 0.8, Automatic = false,
+		Range = 200, Speed = 55, GravityScale = 1.3, Lifetime = 3,
 		Look = { Shape = "Ball", Size = Vector3.new(2, 2, 2), Color = Color3.fromRGB(60, 160, 60), Accent = Color3.fromRGB(30, 100, 40) },
 		ProjectileColor = Color3.fromRGB(60, 160, 60), ProjectileSize = 2, SplashColor = Color3.fromRGB(240, 60, 80),
 		Sound = "rbxasset://sounds/swordlunge.wav",
@@ -257,9 +266,9 @@ WeaponConfig.Weapons = {
 	["Banana Peel"] = {
 		Icon = "🍌",
 		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
-		Price = 200,
-		Description = "Drop it on the floor. Enemies who step on it slip and fall. 2 per life.",
-		Damage = 25, Cooldown = 0.5, Automatic = false, MagSize = 2, TriggerRadius = 3.5, TrapLifetime = 60,
+		Price = 0, AbilityCooldown = 14,
+		Description = "Drop it on the floor. Enemies who step on it slip and fall.",
+		Damage = 25, Cooldown = 0.5, Automatic = false, TriggerRadius = 3.5, TrapLifetime = 60,
 		Effect = { Type = "Slip", Duration = 1.5 },
 		Look = { Shape = "Block", Size = Vector3.new(1.4, 0.3, 1.8), Color = Color3.fromRGB(255, 225, 60), Accent = Color3.fromRGB(120, 90, 30) },
 		Sound = "rbxasset://sounds/swordlunge.wav",
@@ -267,9 +276,9 @@ WeaponConfig.Weapons = {
 	["Bubble Gum"] = {
 		Icon = "🍬",
 		Slot = "Throwable", Class = "Trap", Faction = "Candy Shop", Kind = "trap",
-		Price = 250,
-		Description = "A sticky patch. Enemies who walk in get stuck. 2 per life.",
-		Damage = 15, Cooldown = 0.5, Automatic = false, MagSize = 2, TriggerRadius = 4, TrapLifetime = 60,
+		Price = 0, AbilityCooldown = 16,
+		Description = "A sticky patch. Enemies who walk in get stuck.",
+		Damage = 15, Cooldown = 0.5, Automatic = false, TriggerRadius = 4, TrapLifetime = 60,
 		Effect = { Type = "Root", Duration = 2.5 },
 		Look = { Shape = "Cylinder", Size = Vector3.new(0.3, 3, 3), Color = Color3.fromRGB(255, 130, 200), Accent = Color3.fromRGB(255, 180, 230) },
 		Sound = "rbxasset://sounds/swordlunge.wav",
@@ -343,17 +352,17 @@ function WeaponConfig.getStats(weaponName: string, rarity: number?)
 		end
 	end
 
-	local tier = WeaponConfig.Rarities[math.clamp(rarity or 1, 1, #WeaponConfig.Rarities)]
+	-- Abilities (throwables) have no rarity: they're the same for everyone
+	local level = if base.Slot == "Throwable" then 1 else rarity or 1
+	local tier = WeaponConfig.Rarities[math.clamp(level, 1, #WeaponConfig.Rarities)]
 	local multiplier = GameConfig.DamageMultiplier or 1
 	stats.Damage = (stats.Damage or 0) * tier.Damage * multiplier
 	if stats.Effect and stats.Effect.Damage then
 		stats.Effect = table.clone(stats.Effect)
 		stats.Effect.Damage *= multiplier
 	end
-	if stats.MagSize and stats.Slot ~= "Throwable" then
+	if stats.MagSize then
 		stats.MagSize = math.floor(stats.MagSize * tier.MagSize + 0.5)
-	elseif stats.MagSize then
-		stats.MagSize = math.floor(stats.MagSize + 0.5)
 	end
 	stats.RarityName = tier.Name
 	stats.RarityColor = tier.Color

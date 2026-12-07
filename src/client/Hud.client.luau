@@ -3,8 +3,8 @@
 --           kill banner, sniper scope, status warnings, sugar pouring bar
 --   Edges:  red flash when you're hit, arrows pointing at who hit you
 --   Corners: health, coins, ammo, round timer, kill feed, scores, controls
---   Bottom: the sugar packet ability (H) and its cooldown, and how many
---           grenades (or traps) you have left to throw with G
+--   Bottom: the sugar packet ability (H) and your ability (G: a grenade or
+--           trap), with their cooldowns
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +18,7 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
+local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local hitConfirm = remotes:WaitForChild("HitConfirm") :: RemoteEvent
@@ -448,7 +449,7 @@ local sugarTime = label({
 })
 local sugarWasReady = true
 
----------------------------------------------------------------- Grenades (bottom middle, next to sugar)
+---------------------------------------------------------------- Ability (bottom middle, right of the weapons)
 
 local GRENADE_ORANGE = Color3.fromRGB(255, 170, 60)
 local grenadeBox = box({
@@ -460,15 +461,13 @@ local grenadeBox = box({
 })
 corner(grenadeBox, UDim.new(0, 14))
 local grenadeStroke = outlineStroke(grenadeBox, 3, GRENADE_ORANGE)
-local grenadeIcon = box({
-	Size = UDim2.fromOffset(34, 34),
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.42),
-	BackgroundColor3 = Color3.fromRGB(120, 60, 40),
-	Parent = grenadeBox,
-})
-corner(grenadeIcon, UDim.new(0.5, 0))
-local grenadeIconStroke = outlineStroke(grenadeIcon, 3, Color3.fromRGB(200, 40, 30))
+local grenadeIcon = Instance.new("ViewportFrame")
+grenadeIcon.Size = UDim2.fromOffset(52, 46)
+grenadeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+grenadeIcon.Position = UDim2.fromScale(0.5, 0.4)
+WeaponPicture.setup(grenadeIcon)
+grenadeIcon.Parent = grenadeBox
+local grenadeShown: string? = nil
 local grenadeName = label({
 	Size = UDim2.new(1, -4, 0, 16),
 	Position = UDim2.new(0, 2, 1, -18),
@@ -491,26 +490,23 @@ local grenadeKey = label({
 	Parent = grenadeBox,
 })
 corner(grenadeKey, UDim.new(0, 6))
-local grenadeCount = label({
-	Size = UDim2.fromOffset(34, 26),
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, 4, 0, -8),
+local grenadeShade = box({
+	Size = UDim2.fromScale(1, 0),
+	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
+	BackgroundTransparency = 0.35,
+	ZIndex = 2,
+	Parent = grenadeBox,
+})
+corner(grenadeShade, UDim.new(0, 14))
+local grenadeTime = label({
+	Size = UDim2.fromScale(1, 1),
 	Text = "",
-	TextSize = 22,
+	TextSize = 30,
 	TextStrokeTransparency = 0,
 	ZIndex = 3,
 	Parent = grenadeBox,
 })
-local grenadeShade = box({
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
-	BackgroundTransparency = 0.45,
-	ZIndex = 2,
-	Visible = false,
-	Parent = grenadeBox,
-})
-corner(grenadeShade, UDim.new(0, 14))
-local lastGrenadeCount = -1
+local grenadeWasReady = true
 
 ---------------------------------------------------------------- Weapon and ammo (bottom right)
 
@@ -542,9 +538,9 @@ local controlsHelp = label({
 	TextSize = 15,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTransparency = 0.2,
-	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons\n"
-		.. "G: throw grenade   H: sugar heal   Shift: dash   Space in air: double jump\n"
-		.. "Hold C/Ctrl: crouch (slide when running)   Z: lie down   B: store (lobby)   V: vote",
+	Text = "Click: fire   Right-click: aim   R: reload   1-3 or scroll: weapons   F: quick melee\n"
+		.. "G: ability (grenade or trap)   H: sugar heal   Shift: dash   Space in air: double jump\n"
+		.. "Hold C/Ctrl: crouch (slide when running)   Z: lie down   In the lobby: B store, L loadout, V vote",
 })
 
 ---------------------------------------------------------------- Every frame
@@ -663,7 +659,7 @@ local function updateFrame(dt: number)
 	end
 
 	-- Lobby: the vote menu sits at the bottom, so the ability boxes hide
-	local inLobby = ReplicatedStorage:GetAttribute("RoundState") == "Intermission"
+	local inLobby = ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
 	sugarBox.Visible = alive and not inLobby
 	controlsHelp.Visible = inLobby or now - lastSpawn < HELP_SECONDS
 
@@ -691,32 +687,36 @@ local function updateFrame(dt: number)
 		pourFill.Size = UDim2.fromScale(math.clamp((now - FpsState.pourStarted) / GameConfig.Sugar.PourTime, 0, 1), 1)
 	end
 
-	-- Grenades left
+	-- Ability (G): a picture of it, and a shade that drains while it recharges
 	local throwableName = if character then character:GetAttribute("ThrowableName") else nil
-	local throwables = if character then (character:GetAttribute("Throwables") :: number?) or 0 else 0
 	grenadeBox.Visible = alive and not inLobby and typeof(throwableName) == "string"
 	if grenadeBox.Visible then
-		local weapon = WeaponConfig.Weapons[throwableName :: string]
-		local look = weapon and weapon.Look
-		grenadeIcon.BackgroundColor3 = (look and look.Color) or GRENADE_ORANGE
-		grenadeIconStroke.Color = (look and look.Accent) or Color3.fromRGB(60, 40, 30)
-		grenadeName.Text = string.upper(throwableName :: string)
-		grenadeCount.Text = "x" .. throwables
-		grenadeCount.TextColor3 = if throwables > 0 then WHITE else Color3.fromRGB(255, 90, 80)
-		grenadeShade.Visible = throwables <= 0
-		grenadeStroke.Color = if throwables > 0 then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
-		if throwables < lastGrenadeCount then
-			-- Just threw one: a little squash
+		local name = throwableName :: string
+		if grenadeShown ~= name then
+			grenadeShown = name
+			WeaponPicture.show(grenadeIcon, name, 1, 1.15)
+		end
+		grenadeName.Text = string.upper(name)
+		local weapon = WeaponConfig.Weapons[name]
+		local abilityReadyAt = (character :: Model):GetAttribute("AbilityReadyAt") or 0
+		local abilityLeft = math.max(0, abilityReadyAt - serverNow)
+		local abilityReady = abilityLeft <= 0
+		local total = (weapon and weapon.AbilityCooldown) or 12
+		grenadeShade.Size = UDim2.fromScale(1, if abilityReady then 0 else math.clamp(abilityLeft / total, 0, 1))
+		grenadeTime.Text = if abilityReady then "" else tostring(math.ceil(abilityLeft))
+		grenadeStroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
+		if abilityReady and not grenadeWasReady then
+			-- Ready again: a little pop
 			local pop = Instance.new("UIScale")
-			pop.Scale = 0.85
+			pop.Scale = 1.25
 			pop.Parent = grenadeBox
 			tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
 			task.delay(0.3, function()
 				pop:Destroy()
 			end)
 		end
+		grenadeWasReady = abilityReady
 	end
-	lastGrenadeCount = throwables
 
 	-- Weapon name and ammo
 	local tool = FpsState.tool
@@ -750,11 +750,35 @@ end)
 ---------------------------------------------------------------- Round info (top middle)
 
 local roundLabel = label({
-	Size = UDim2.fromOffset(700, 40),
+	Size = UDim2.fromOffset(760, 40),
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 10),
 	TextSize = 28,
+	RichText = true,
 })
+
+local TEAM_COLORS: { [string]: Color3 } = {}
+for _, info in GameConfig.Teams do
+	TEAM_COLORS[info.Name] = info.Color
+end
+local function hex(color: Color3): string
+	return string.format("#%02X%02X%02X", math.floor(color.R * 255), math.floor(color.G * 255), math.floor(color.B * 255))
+end
+local function teamText(name: string): string
+	return string.format('<font color="%s">%s</font>', hex(TEAM_COLORS[name] or WHITE), string.upper(name))
+end
+
+-- "TEAM DEATHMATCH / You're on Team Ketchup" for a few seconds when a match starts
+local startBanner = label({
+	Size = UDim2.fromOffset(800, 110),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.28),
+	TextSize = 44,
+	RichText = true,
+	TextColor3 = Color3.fromRGB(255, 220, 90),
+	Visible = false,
+})
+local startToken = 0
 
 local banner = label({
 	Size = UDim2.fromOffset(800, 80),
@@ -775,6 +799,16 @@ local function myKills(): number
 	return if kills and kills:IsA("IntValue") then kills.Value else 0
 end
 
+local function teamScoreText(): string?
+	local raw = ReplicatedStorage:GetAttribute("TeamScores")
+	if typeof(raw) ~= "string" then
+		return nil
+	end
+	local scores = HttpService:JSONDecode(raw)
+	local first, second = GameConfig.Teams[1].Name, GameConfig.Teams[2].Name
+	return string.format("%s %d : %d %s", teamText(first), scores[first] or 0, scores[second] or 0, teamText(second))
+end
+
 local function updateRound()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
@@ -782,17 +816,51 @@ local function updateRound()
 	local mapName = ReplicatedStorage:GetAttribute("MapName") or "Random"
 	if state == "Playing" then
 		local modeName = ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All"
-		roundLabel.Text = string.format("%s   |   %s on %s   |   Your kills: %d / %d", formatTime(timeLeft), modeName, mapName, myKills(), GameConfig.KillsToWin)
+		local teams = teamScoreText()
+		if teams then
+			roundLabel.Text = string.format("%s   |   %s   |   first to %d", formatTime(timeLeft), teams, GameConfig.TeamKillsToWin)
+		else
+			roundLabel.Text = string.format("%s   |   %s on %s   |   Your kills: %d / %d", formatTime(timeLeft), modeName, mapName, myKills(), GameConfig.KillsToWin)
+		end
 		banner.Visible = false
 	elseif state == "RoundOver" then
 		roundLabel.Text = "Match over"
 		banner.Text = message
 		banner.Visible = true
 	else
-		roundLabel.Text = string.format("Lobby: next match in %d   (B: store)", timeLeft)
+		roundLabel.Text = string.format("Lobby: next match in %d   (B: store, L: loadout)", timeLeft)
 		banner.Visible = false
 	end
 end
+
+local function showStartBanner()
+	startToken += 1
+	local token = startToken
+	task.wait(0.6) -- let your team arrive first
+	if startToken ~= token or ReplicatedStorage:GetAttribute("RoundState") ~= "Playing" then
+		return
+	end
+	local modeName = string.upper(ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All")
+	if player.Team then
+		startBanner.Text = modeName .. '\n<font size="30">You\'re on Team ' .. teamText(player.Team.Name) .. "</font>"
+	else
+		startBanner.Text = modeName .. '\n<font size="30">First to ' .. GameConfig.KillsToWin .. " kills wins</font>"
+	end
+	startBanner.Visible = true
+	task.wait(3.5)
+	if startToken == token then
+		startBanner.Visible = false
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
+	if ReplicatedStorage:GetAttribute("RoundState") == "Playing" then
+		task.spawn(showStartBanner)
+	else
+		startToken += 1
+		startBanner.Visible = false
+	end
+end)
+ReplicatedStorage:GetAttributeChangedSignal("TeamScores"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("TimeLeft"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("Message"):Connect(updateRound)
@@ -803,7 +871,7 @@ updateRound()
 
 local feed = box({
 	Size = UDim2.fromOffset(380, 160),
-	Position = UDim2.fromOffset(20, 115),
+	Position = UDim2.fromOffset(20, 164), -- under the Store and Loadout buttons
 	BackgroundTransparency = 1,
 })
 local layout = Instance.new("UIListLayout")
@@ -856,66 +924,3 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 		end
 	end)
 end)
-
----------------------------------------------------------------- Match scoreboard (right side)
-
-local board = box({
-	Size = UDim2.fromOffset(230, 0),
-	AutomaticSize = Enum.AutomaticSize.Y,
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -20, 0, 230),
-	BackgroundColor3 = Color3.fromRGB(20, 20, 25),
-	BackgroundTransparency = 0.4,
-	Visible = false,
-})
-corner(board, UDim.new(0, 8))
-local boardLayout = Instance.new("UIListLayout")
-boardLayout.SortOrder = Enum.SortOrder.LayoutOrder
-boardLayout.Parent = board
-local boardPadding = Instance.new("UIPadding")
-boardPadding.PaddingLeft = UDim.new(0, 8)
-boardPadding.PaddingRight = UDim.new(0, 8)
-boardPadding.PaddingTop = UDim.new(0, 4)
-boardPadding.PaddingBottom = UDim.new(0, 4)
-boardPadding.Parent = board
-
-local function updateBoard()
-	for _, child in board:GetChildren() do
-		if child:IsA("TextLabel") then
-			child:Destroy()
-		end
-	end
-	local state = ReplicatedStorage:GetAttribute("RoundState")
-	local raw = ReplicatedStorage:GetAttribute("Scoreboard")
-	board.Visible = (state == "Playing" or state == "RoundOver") and raw ~= nil
-	if not raw then
-		return
-	end
-	label({
-		Size = UDim2.new(1, 0, 0, 22),
-		Text = "SCORES   (kills / deaths)",
-		TextSize = 16,
-		TextColor3 = Color3.fromRGB(255, 200, 80),
-		LayoutOrder = 0,
-		Parent = board,
-	})
-	-- The top 5, and you if you're further down (a long list would cover
-	-- the weapon name on small screens)
-	for i, entry in HttpService:JSONDecode(raw) do
-		if i > 5 and entry.Name ~= player.Name then
-			continue
-		end
-		label({
-			Size = UDim2.new(1, 0, 0, 20),
-			Text = string.format("%d. %s   %d / %d", i, entry.Name, entry.Kills, entry.Deaths),
-			TextSize = 16,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = if entry.Name == player.Name then Color3.fromRGB(255, 230, 120) else WHITE,
-			LayoutOrder = i,
-			Parent = board,
-		})
-	end
-end
-ReplicatedStorage:GetAttributeChangedSignal("Scoreboard"):Connect(updateBoard)
-ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateBoard)
-updateBoard()

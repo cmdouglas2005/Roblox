@@ -4,7 +4,8 @@ local GameConfig = {
 	RoundLength = 150, -- seconds in one match (2.5 minutes)
 	IntermissionLength = 20, -- seconds in the lobby (the vote menu is open during this time)
 	RoundOverLength = 6, -- seconds the winner banner shows before going back to the lobby
-	KillsToWin = 15, -- first player to this many kills wins the match early
+	KillsToWin = 15, -- Free-for-All: the first player to this many kills wins the match early
+	TeamKillsToWin = 40, -- Team Deathmatch: the first team to this many kills wins early
 
 	-- Health and damage balance
 	MaxHealth = 200, -- everyone's health
@@ -12,8 +13,9 @@ local GameConfig = {
 	RegenDelay = 5, -- seconds without taking damage before health starts coming back
 	RegenPerSecond = 20, -- health per second while regenerating (0 = no regeneration)
 	FieldOfView = 80, -- how wide you can see (Roblox's default is 70)
-	RespawnTime = 2, -- seconds before you come back after being eaten
+	RespawnTime = 3, -- seconds before you come back after being eaten (time to press "Back to Lobby")
 	SpawnShieldTime = 2, -- seconds of protection right after spawning
+	QuickMeleeTime = 0.45, -- seconds a quick melee swing (F) takes before you can shoot again
 
 	-- Coins (spent in the store, press B or click the Store button)
 	CurrencyName = "Coins",
@@ -25,11 +27,24 @@ local GameConfig = {
 	-- Bots join matches when there aren't enough real players.
 	-- The game adds bots until there are this many fighters in total (0 = no bots).
 	FillWithBotsTo = 6,
-	BotSkill = { Min = 0.25, Max = 0.9 }, -- each bot gets a random skill between these (1 = best)
+	-- Each bot is easy, medium or hard (Chance = how often), with a random
+	-- skill between Min and Max (1 = best: aims well and reacts fast)
+	BotSkill = {
+		{ Name = "Easy", Chance = 0.5, Min = 0.05, Max = 0.3 },
+		{ Name = "Medium", Chance = 0.35, Min = 0.3, Max = 0.6 },
+		{ Name = "Hard", Chance = 0.15, Min = 0.6, Max = 0.85 },
+	},
 
-	-- Game modes players can vote for. (Only Free-for-All is built so far.)
+	-- Game modes. Players vote only for the map (one vote each), and each
+	-- match is one of these modes, picked at random.
 	Modes = {
 		{ Name = "Free-for-All", Description = "Every player for themselves" },
+		{ Name = "Team Deathmatch", Description = "Two teams. Most team kills wins", Teams = true },
+	},
+	-- The two teams in team modes (Color is for the screen, BrickColor for Roblox's player list)
+	Teams = {
+		{ Name = "Ketchup", Color = Color3.fromRGB(235, 70, 60), BrickColor = "Bright red" },
+		{ Name = "Mustard", Color = Color3.fromRGB(250, 200, 40), BrickColor = "Bright yellow" },
 	},
 
 	SodaHeal = 35, -- health from a soda pickup

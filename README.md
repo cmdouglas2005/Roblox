@@ -1,15 +1,18 @@
 # Food Fight (working title)
 
 A first-person shooter set in a mall food court where every weapon is food.
-Fast free-for-all: everyone fights everyone. Dash, slide, crouch, lie down
-and double jump around food-themed maps. Get the most kills before the timer
-runs out, or be the first to 15.
+Each match is either Free-for-All (everyone fights everyone, first to 15
+kills) or Team Deathmatch (Team Ketchup against Team Mustard, first team to
+40), picked at random. Dash, slide, crouch, lie down and double jump around
+food-themed maps.
 
 ## What's in the game
 
-**The lobby:** everyone waits here between matches. A menu pops up to vote
-for the next map and mode. The boxes along the sides are for practicing your
-movement.
+**The lobby:** everyone waits here between matches, in third person so you
+can see your character. A menu pops up to vote for the next map (one vote
+each; click another map to move your vote). Close it with the X or **V**, and
+the VOTE button brings it back. The boxes along the sides are for practicing
+your movement.
 
 **The maps** (picked by vote, or at random if nobody votes):
 
@@ -46,10 +49,16 @@ really is. On phones there are Crouch (a toggle), Lie down and Dash buttons.
 | Hold right-click | Aim down sights: the weapon comes up to the middle of the screen and the view zooms in. How far depends on the weapon (assault rifle the most, shotgun the least; the sniper uses its scope). Shots spread less and kick less, but you walk slower |
 | 1-3, mouse scroll wheel, or click a picture | Switch weapons (Primary, Secondary, Melee) |
 | R | Reload |
-| G | Throw your grenade (or drop your trap) |
+| F | Quick melee: swing your melee weapon without switching to it, then you're straight back on your gun |
+| G | Use your ability: throw your grenade or drop your trap. Then it recharges |
 | H | Sugar packet: pour it into your mouth to heal (see below) |
-| B | Store (only in the lobby) |
+| B | Store (in the lobby) |
+| L | Loadout: pick your weapons and your ability (in the lobby) |
 | V | Hide or show the vote menu (lobby) |
+| P | Play: jump back into the match after going back to the lobby |
+
+There's no mouse pointer while you play (just the crosshair). It comes back
+when a menu is open.
 
 **Health:** everyone has 200 health. After 5 seconds without getting hit,
 health slowly comes back by itself. Most guns do less damage far away, so
@@ -64,15 +73,21 @@ bottom of the screen.
 **Weapons and the store:** your hotbar at the bottom of the screen shows a
 picture of each of your three weapons, a Primary, a Secondary and a Melee
 (the one in your hands is raised and outlined in its rarity color). You spawn
-with the Primary in your hands. You also
-carry a Throwable (2 grenades or traps per life, 1 Watermelon) that you throw
-with **G**; the box next to the sugar packet shows how many you have left.
-Earn coins from kills (10), finishing a match (15)
-and winning (50), then press **B** to buy new food weapons, equip them, and
-upgrade their rarity (Common, Uncommon, Rare, Epic, Legendary, Mythic). Each
-upgrade adds damage and ammo. Every weapon is made by a food court
-"faction" that gives it a small bonus. The store only opens in the lobby
-between matches, so nobody changes weapons mid-fight.
+with the Primary in your hands.
+
+**Abilities (G):** grenades and traps are free abilities. Pick one in your
+**Loadout** (press **L** or click LOADOUT in the lobby). Press **G** to use
+it, then it recharges: the box next to the sugar packet shows a picture of it
+and drains while it recharges (Meatball 12 s, Banana Peel 14 s, Slushie 15 s,
+Bubble Gum 16 s, Watermelon 20 s).
+
+Earn coins from kills (10), finishing a match (15) and winning (50), then
+press **B** to buy new food weapons and upgrade their rarity (Common,
+Uncommon, Rare, Epic, Legendary, Mythic). Each upgrade adds damage and ammo.
+Every weapon is made by a food court "faction" that gives it a small bonus.
+Equip what you own in the Loadout (**L**), which shows a 3D picture of each
+weapon. The store and loadout only work in the lobby, so nobody changes
+weapons mid-fight.
 
 First batch of weapons:
 
@@ -81,13 +96,13 @@ First batch of weapons:
 | Primary | Cheeseburger (assault rifle), Ketchup Bottle and Boba Tea (SMGs), Bucket of Chicken (LMG), Footlong Hot Dog (sniper), Popcorn Bucket (shotgun), Oversized Burrito (rocket launcher) |
 | Secondary | Mustard Bottle (pistol), Hot Sauce Bottle (burning pistol), Juice Box (burst pistol) |
 | Melee | Baguette (bat), Pizza Cutter (knife) |
-| Throwable | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
+| Ability (free) | Meatball (grenade), Slushie (freeze grenade), Watermelon (heavy grenade), Banana Peel (slip trap), Bubble Gum (sticky trap) |
 
 Status effects: **Burn** (damage over time), **Slow** (frozen), **Root**
 (stuck in gum), **Slip** (fall over). Anyone with an effect glows in its color.
-Your own traps never catch you (even after you respawn), and teammates'
-traps and shots don't hurt you in team modes. Your own grenades still do half
-damage to you if you stand too close.
+Your own traps never catch you (even after you respawn), and your own
+grenades and rockets never hurt you (they still push you). In Team Deathmatch
+your teammates' shots, grenades and traps don't hurt you either.
 
 **How it looks and feels:** bright, colorful lighting with glowing tracers,
 cartoon outlines around every fighter, and your own arms (in dark chef
@@ -100,18 +115,33 @@ widens the view for a moment.
 
 **Bots:** if there aren't 6 fighters, bots join the match. They look like
 normal Roblox players: each one wears a random outfit from the Roblox catalog
-(shirt, pants, hair, sometimes a hat or glasses, and a skin tone) and walks,
-runs and jumps with the normal Roblox animations. Each one gets a random
-loadout and a random skill level (aim, reaction time, movement). Change what
+(shirt, pants, hair, sometimes a hat or glasses, and a skin tone), walks,
+runs and jumps with the normal Roblox animations, and has a Roblox-style name
+(like ShadowWolf123 or pixel_fox42). Each one gets a random loadout and is
+easy (about half of them), medium (about a third) or hard (the rest), which
+sets how well they aim, how fast they react and how often they pull the
+trigger. Change the mix in `BotSkill` in `src/shared/GameConfig.luau` and what
 they wear in `src/server/BotOutfits.luau`.
 
-**Matches:** between matches you wait in the lobby, where a menu pops up to
-vote for the map and game mode. Matches are 2.5 minutes of free-for-all, and
-the first to 15 kills wins early. The scoreboard on the right shows the top 5
-(and you, if you're further down), bots included.
+**Matches:** between matches you wait in the lobby and vote for the map.
+Each match is 2.5 minutes, and its mode is picked at random:
+
+- **Free-for-All:** everyone for themselves. The first to 15 kills wins early.
+- **Team Deathmatch:** Team Ketchup (red) against Team Mustard (yellow), with
+  bots on both teams. The first team to 40 kills wins early. Teammates have a
+  team-colored outline you can see through walls, and the score is at the top.
+
+A banner at the start says which mode it is (and your team). The top 10
+fighters show across the top of the screen with their face and kills (bots
+included; in Team Deathmatch each face has its team's color). If you're
+further down, your own spot shows at the end.
+
+**When you get eaten:** you see who got you and what with, and you're back
+in 3 seconds. Or press **BACK TO LOBBY** to go shopping or change your
+loadout, then press **PLAY** (or **P**) to jump back into the match.
 
 **Saving:** coins and weapons save between visits once the game is published
-and **Game Settings > Security > Enable Studio Access to API Services** is on.
+and **File > Experience Settings > Security > Enable Studio Access to API Services** is on.
 Without that, everything still works but resets when you stop.
 
 ## Changing the game
@@ -129,7 +159,7 @@ All the numbers are in plain files you can edit:
 - `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
   extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
   comes with, because two of each washes the picture out.
-- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), movement and weapons.
+- `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the top 10 bar (`TopTen`), the menus (`Store`, `Loadout`, `VoteMenu`, `DeathScreen`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.
 

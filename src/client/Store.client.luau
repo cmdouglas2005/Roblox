@@ -1,6 +1,8 @@
--- Store: buy food weapons, upgrade their rarity, and pick your loadout.
--- Open it with the Store button or the B key, only while you're in the
--- lobby between matches. Changes apply on your next life.
+-- Store: buy food weapons, upgrade their rarity, and equip them.
+-- Open it with the Store button or the B key, while you're in the lobby
+-- (between matches, or after going back to the lobby when you're eaten).
+-- Changes apply on your next life. Abilities are free: pick one in the
+-- Loadout menu (L).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,12 +45,7 @@ local panel = UiKit.frame({
 UiKit.corner(panel, 14)
 UiKit.stroke(panel, UiKit.Accent, 3)
 
-local modal = Instance.new("TextButton")
-modal.Modal = true -- frees the mouse from first-person while the store is open
-modal.BackgroundTransparency = 1
-modal.Text = ""
-modal.Size = UDim2.fromOffset(0, 0)
-modal.Parent = panel
+UiKit.freeMouse(panel) -- frees the mouse from first person while it's open
 
 UiKit.text({
 	Size = UDim2.fromOffset(300, 44),
@@ -83,7 +80,7 @@ local messageLabel = UiKit.text({
 	Position = UDim2.new(0, 16, 1, -8),
 	TextSize = 18,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Buy a weapon, then Equip it. Upgrades make it hit harder and hold more ammo.",
+	Text = "Buy a weapon, then Equip it. Upgrades make it hit harder and hold more ammo. Abilities are in your Loadout (L).",
 	Parent = panel,
 })
 
@@ -142,7 +139,7 @@ local function statLine(stats): string
 		table.insert(parts, "Damage " .. math.floor(stats.Damage + 0.5))
 	end
 	if stats.MagSize then
-		table.insert(parts, (if stats.Slot == "Throwable" then "Carry " else "Mag ") .. stats.MagSize)
+		table.insert(parts, "Mag " .. stats.MagSize)
 	end
 	if stats.Effect then
 		table.insert(parts, "Effect: " .. stats.Effect.Type)
@@ -297,11 +294,11 @@ refresh = function()
 	end
 end
 
-for _, slot in WeaponConfig.Slots do
+for _, slot in WeaponConfig.StoreSlots do
 	local button = UiKit.button({
 		Size = UDim2.fromOffset(150, 36),
 		BackgroundColor3 = UiKit.Card,
-		Text = if slot == "Throwable" then "Throwable (G)" else slot,
+		Text = slot,
 		TextSize = 18,
 		Parent = tabs,
 	})
@@ -312,9 +309,10 @@ for _, slot in WeaponConfig.Slots do
 	end)
 end
 
--- The store only opens in the lobby (between matches)
+-- The store only opens in the lobby (between matches, or after going back
+-- to the lobby during a match)
 local function inLobby(): boolean
-	return ReplicatedStorage:GetAttribute("RoundState") == "Intermission"
+	return ReplicatedStorage:GetAttribute("RoundState") == "Intermission" or player:GetAttribute("InLobby") == true
 end
 
 local toast = UiKit.text({
@@ -324,7 +322,7 @@ local toast = UiKit.text({
 	TextSize = 24,
 	TextColor3 = UiKit.Accent,
 	TextStrokeTransparency = 0.2,
-	Text = "The store opens in the lobby between matches",
+	Text = "The store opens in the lobby",
 	Visible = false,
 	Parent = gui,
 })
@@ -356,6 +354,7 @@ local function onRoundState()
 	end
 end
 ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(onRoundState)
+player:GetAttributeChangedSignal("InLobby"):Connect(onRoundState)
 onRoundState()
 
 openButton.MouseButton1Click:Connect(function()

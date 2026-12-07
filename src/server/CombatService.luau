@@ -11,9 +11,12 @@
 -- The shooter's computer also sends a "seed" number so both sides pick the
 -- same random spread, and the shots you see are the shots that count.
 --
--- Grenades and traps aren't in the hotbar: each character carries a few
--- (attributes ThrowableName, ThrowableRarity and Throwables = how many are
--- left) and throws one with G (CombatService.throw).
+-- Grenades and traps are abilities, not in the hotbar: each character has
+-- one (attribute ThrowableName) and throws it with G (CombatService.throw).
+-- Then it recharges: attribute AbilityReadyAt is the server time
+-- (workspace:GetServerTimeNow()) when it can be thrown again.
+--
+-- F swings your melee weapon without switching to it (CombatService.quickMelee).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -94,7 +97,8 @@ local function rootOf(model: Instance?): BasePart?
 	return model:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
--- Which team a fighter is on (nil in free-for-all, where everyone is alone)
+-- Which team a fighter is on (nil in Free-for-All). Players use Roblox
+-- teams; bots have a "Team" attribute.
 local function teamOf(model: Model, player: Player?): string?
 	local owner = player or Players:GetPlayerFromCharacter(model)
 	if owner and owner.Team then
@@ -103,6 +107,7 @@ local function teamOf(model: Model, player: Player?): string?
 	local team = model:GetAttribute("Team")
 	return if typeof(team) == "string" then team else nil
 end
+CombatService.teamOf = teamOf
 
 local function isTeammate(attacker: Attacker, target: Model): boolean
 	local myTeam = teamOf(attacker.Character, attacker.Player)
@@ -268,8 +273,14 @@ local function explode(attacker: Attacker, position: Vector3, stats)
 			local distance = offset.Magnitude
 			if distance <= stats.Radius then
 				local damage = stats.Damage * (1 - 0.6 * (distance / stats.Radius))
-				if target == attacker.Character then
-					damage *= stats.SelfDamageMultiplier or 1
+				-- Your own grenades and rockets never hurt you (in any life:
+				-- not even after you respawn). They still push you.
+				local targetPlayer = Players:GetPlayerFromCharacter(target)
+				local isSelf = target == attacker.Character
+					or (attacker.Player ~= nil and targetPlayer == attacker.Player)
+					or (attacker.Player == nil and targetPlayer == nil and target.Name == attacker.Name)
+				if isSelf then
+					damage = 0
 				end
 				if damage > 0 then
 					dealDamage(attacker, humanoid, damage, stats.Name, false, root.Position)
@@ -330,10 +341,10 @@ local function swingMelee(attacker: Attacker, tool: Tool, stats, origin: Vector3
 		end
 	end)
 
-	-- Find the closest target in front of us
+	-- Find the closest enemy in front of us
 	local bestHumanoid, bestRoot, bestDistance = nil, nil, math.huge
 	for _, target in allTargets() do
-		if target ~= attacker.Character then
+		if target ~= attacker.Character and not isTeammate(attacker, target) then
 			local root = rootOf(target)
 			local humanoid = target:FindFirstChildOfClass("Humanoid")
 			if root and humanoid and humanoid.Health > 0 then
@@ -500,28 +511,32 @@ function CombatService.fire(attacker: Attacker, tool: Tool, aimPoint: Vector3, s
 	return true
 end
 
--- Give a character their grenades (or traps) for this life
-function CombatService.giveThrowables(character: Model, weaponName: string?, rarity: number?)
-	local stats = if weaponName then statsByName(weaponName, rarity or 1) else nil
+-- Give a character their ability (a grenade or trap) for this life. It's
+-- ready to throw straight away.
+function CombatService.giveThrowables(character: Model, weaponName: string?)
+	local stats = if weaponName then statsByName(weaponName, 1) else nil
 	if not stats or stats.Slot ~= "Throwable" then
 		character:SetAttribute("ThrowableName", nil)
-		character:SetAttribute("Throwables", 0)
+		character:SetAttribute("AbilityReadyAt", nil)
 		return
 	end
 	character:SetAttribute("ThrowableName", stats.Name)
-	character:SetAttribute("ThrowableRarity", rarity or 1)
-	character:SetAttribute("Throwables", stats.MagSize or 1)
+	character:SetAttribute("AbilityReadyAt", 0)
 end
 
 -- Throw a grenade (or drop a trap) toward aimPoint. Returns true if it went.
 function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
 	local character = attacker.Character
 	local name = character:GetAttribute("ThrowableName")
-	local count = character:GetAttribute("Throwables")
-	if typeof(name) ~= "string" or typeof(count) ~= "number" or count <= 0 then
+	if typeof(name) ~= "string" then
 		return false
 	end
-	local stats = statsByName(name, (character:GetAttribute("ThrowableRarity") :: number?) or 1)
+	-- Still recharging? (a little forgiving for network lag)
+	local serverNow = workspace:GetServerTimeNow()
+	if serverNow < ((character:GetAttribute("AbilityReadyAt") :: number?) or 0) - 0.3 then
+		return false
+	end
+	local stats = statsByName(name, 1)
 	if not stats then
 		return false
 	end
@@ -542,7 +557,7 @@ function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
 		return false
 	end
 	lastThrown[character] = now
-	character:SetAttribute("Throwables", count - 1)
+	character:SetAttribute("AbilityReadyAt", serverNow + (stats.AbilityCooldown or 12))
 	if stats.Sound then
 		-- The thrower's computer plays its own sound
 		Vfx.sound(attacker.Player, stats.Sound, head.Position, 0.6)
@@ -552,6 +567,58 @@ function CombatService.throw(attacker: Attacker, aimPoint: Vector3): boolean
 	else
 		task.spawn(fireProjectile, attacker, nil, stats, head.Position, offset.Unit)
 	end
+	return true
+end
+
+-- The melee weapon someone carries (in their hands or their backpack)
+local function meleeToolOf(attacker: Attacker): Tool?
+	local containers: { Instance? } = { attacker.Character }
+	if attacker.Player then
+		table.insert(containers, attacker.Player:FindFirstChildOfClass("Backpack"))
+	end
+	for _, container in containers do
+		if container then
+			for _, child in container:GetChildren() do
+				if child:IsA("Tool") and child:GetAttribute("Slot") == "Melee" then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Quick melee (F): swing your melee weapon without switching to it.
+-- Returns true if it swung.
+function CombatService.quickMelee(attacker: Attacker, aimPoint: Vector3): boolean
+	local character = attacker.Character
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 or not head then
+		return false
+	end
+	if (character:GetAttribute("SugarPouringUntil") or 0) > workspace:GetServerTimeNow() then
+		return false -- busy pouring a sugar packet
+	end
+	local tool = meleeToolOf(attacker)
+	local stats = tool and statsFor(tool)
+	if not tool or not stats or stats.Kind ~= "melee" then
+		return false
+	end
+	local now = os.clock()
+	if now - (lastFired[tool] or 0) < math.max(stats.Cooldown, GameConfig.QuickMeleeTime) * 0.8 then
+		return false
+	end
+	local offset = aimPoint - head.Position
+	if offset.Magnitude < 0.1 then
+		return false
+	end
+	lastFired[tool] = now
+	if stats.Sound then
+		-- The swinger's computer plays its own sound
+		Vfx.sound(attacker.Player, stats.Sound, head.Position, 0.6)
+	end
+	task.spawn(swingMelee, attacker, tool, stats, head.Position, offset.Unit)
 	return true
 end
 
@@ -618,6 +685,16 @@ function CombatService.init(remoteFolder: Folder)
 		local attacker = playerAttacker(player)
 		if attacker then
 			CombatService.throw(attacker, aimPoint)
+		end
+	end)
+
+	remotes.QuickMelee.OnServerEvent:Connect(function(player: Player, aimPoint: any)
+		if typeof(aimPoint) ~= "Vector3" or aimPoint ~= aimPoint then
+			return
+		end
+		local attacker = playerAttacker(player)
+		if attacker then
+			CombatService.quickMelee(attacker, aimPoint)
 		end
 	end)
 

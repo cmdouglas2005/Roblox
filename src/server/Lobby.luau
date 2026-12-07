@@ -65,7 +65,7 @@ function Lobby.build()
 		Position = Vector3.new(0, MapKit.FLOOR_Y + 7, -HALF_Z + 0.3),
 		Color = Color3.fromRGB(40, 40, 40),
 	})
-	MapKit.sign(help, Enum.NormalId.Back, "Vote in the menu  -  Press B for the Store", Color3.fromRGB(255, 230, 120))
+	MapKit.sign(help, Enum.NormalId.Back, "Vote in the menu  -  B: Store  -  L: Loadout", Color3.fromRGB(255, 230, 120))
 
 	-- Practice boxes: each one is taller, so you need a double jump or dash
 	for side = -1, 1, 2 do

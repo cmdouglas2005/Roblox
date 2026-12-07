@@ -14,15 +14,14 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
-local WeaponLooks = require(Shared:WaitForChild("WeaponLooks"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
+local WeaponPicture = require(script.Parent:WaitForChild("WeaponPicture"))
 
 local player = Players.LocalPlayer
 
 local SLOT_SIZE = Vector2.new(96, 72)
 local GAP = 8
 local RAISE = 8 -- how far the weapon in your hands sticks up
-local VIEW_DIRECTION = Vector3.new(1, 0.4, -0.3).Unit -- the camera looks at the weapon's right side, a bit from above
 local KEYS = {
 	[Enum.KeyCode.One] = 1,
 	[Enum.KeyCode.Two] = 2,
@@ -100,10 +99,7 @@ for index = 1, #WeaponConfig.HotbarSlots do
 	local view = Instance.new("ViewportFrame")
 	view.Size = UDim2.new(1, -6, 1, -6)
 	view.Position = UDim2.fromOffset(3, 3)
-	view.BackgroundTransparency = 1
-	view.Ambient = Color3.fromRGB(165, 160, 170)
-	view.LightColor = Color3.new(1, 1, 1)
-	view.LightDirection = Vector3.new(-0.4, -1, -0.5)
+	WeaponPicture.setup(view)
 	view.Parent = button
 
 	local key = UiKit.text({
@@ -125,47 +121,11 @@ end
 
 -- Put a weapon's 3D model in a slot's picture, framed to fit
 local function showWeapon(slot: Slot, tool: Tool?)
-	for _, child in slot.View:GetChildren() do
-		child:Destroy()
+	if tool then
+		WeaponPicture.show(slot.View, tool.Name, (tool:GetAttribute("Rarity") :: number?) or 1)
+	else
+		WeaponPicture.show(slot.View, nil)
 	end
-	(slot.View :: any).CurrentCamera = nil
-	if not tool then
-		return
-	end
-	local stats = WeaponConfig.getStats(tool.Name, (tool:GetAttribute("Rarity") :: number?) or 1)
-	local model, offsets = WeaponLooks.build(tool.Name, true, stats and stats.Look)
-	if not model then
-		return
-	end
-	-- Lay it out around the grip, pointing forward, and find its size
-	local low = Vector3.one * math.huge
-	local high = -low
-	for part, offset in offsets do
-		part.CFrame = offset
-		for x = -0.5, 0.5 do
-			for y = -0.5, 0.5 do
-				for z = -0.5, 0.5 do
-					local corner = offset * (part.Size * Vector3.new(x, y, z))
-					low = low:Min(corner)
-					high = high:Max(corner)
-				end
-			end
-		end
-	end
-	if low.X == math.huge then
-		model:Destroy()
-		return
-	end
-	model.Parent = slot.View
-
-	local center = (low + high) / 2
-	local radius = math.max((high - low).Magnitude / 2, 0.2)
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 30
-	local distance = radius / math.tan(math.rad(15)) * 0.78
-	camera.CFrame = CFrame.lookAt(center + VIEW_DIRECTION * distance, center)
-	camera.Parent = slot.View
-	slot.View.CurrentCamera = camera
 end
 
 local function findTools(): { [string]: Tool }

@@ -70,4 +70,46 @@ function UiKit.button(props: { [string]: any }): TextButton
 	return button
 end
 
+-- Menus free the mouse from first person with a see-through "Modal" button.
+-- Roblox doesn't say when that happens (MouseBehavior still reads
+-- LockCenter), so UiKit keeps the list and mouseFreed() checks it.
+local modalButtons: { TextButton } = {}
+
+function UiKit.freeMouse(menu: GuiObject): TextButton
+	local modal = Instance.new("TextButton")
+	modal.Name = "FreeMouse"
+	modal.Modal = true
+	modal.BackgroundTransparency = 1
+	modal.Text = ""
+	modal.Size = UDim2.fromOffset(0, 0)
+	modal.Parent = menu
+	table.insert(modalButtons, modal)
+	return modal
+end
+
+local function onScreen(object: GuiObject): boolean
+	local node: Instance? = object
+	while node do
+		if node:IsA("GuiObject") then
+			if not node.Visible then
+				return false
+			end
+		elseif node:IsA("LayerCollector") then
+			return node.Enabled and node.Parent ~= nil
+		end
+		node = node.Parent
+	end
+	return false
+end
+
+-- True while a menu that frees the mouse is open
+function UiKit.mouseFreed(): boolean
+	for _, modal in modalButtons do
+		if modal.Modal and onScreen(modal) then
+			return true
+		end
+	end
+	return false
+end
+
 return UiKit

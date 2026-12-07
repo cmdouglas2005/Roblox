@@ -3,10 +3,13 @@
 -- random Roblox outfit (see BotOutfits), and moves with the normal Roblox
 -- walk, run, jump and fall animations.
 --
--- Skill (0 to 1) changes how a bot plays:
+-- Each bot is easy, medium or hard (GameConfig.BotSkill), which sets its
+-- skill (0 to 1). Skill changes how a bot plays:
 --   aim       how close its shots land to where it's aiming
 --   reaction  how long it waits after spotting you before shooting
+--   trigger   easy bots stop to think between shots
 --   movement  how much it strafes, jumps and throws grenades
+-- In team matches, bots only go after the other team.
 
 local Debris = game:GetService("Debris")
 local PathfindingService = game:GetService("PathfindingService")
@@ -27,15 +30,24 @@ local RoundService -- set in init
 local botsFolder: Folder
 local active: { [string]: boolean } = {} -- bot names currently in the match
 
-local BOT_NAMES = {
-	"Nugget", "Pickles", "Taco Tina", "Sir Fries", "Captain Crust", "Meatball Mo", "Sushi Sam",
-	"Churro Chad", "Lady Latte", "Waffles", "Biscuit", "Dumpling", "Pretzel Pete", "Sprinkles",
-	"Noodle Ned", "Gravy Gus", "Muffin", "Saucy Sue", "Burrito Bob", "Kimchi Kim",
+-- Bots get made-up names that look like Roblox usernames, built from these
+local NAME_WORDS = {
+	"Shadow", "Blaze", "Pixel", "Turbo", "Frost", "Ninja", "Storm", "Cosmic", "Lucky", "Sneaky",
+	"Epic", "Hyper", "Silent", "Rapid", "Golden", "Crazy", "Mega", "Toxic", "Swift", "Mystic",
+}
+local NAME_THINGS = {
+	"Wolf", "Dragon", "Fox", "Panda", "Tiger", "Knight", "Gamer", "Ghost", "Shark", "Hawk",
+	"Cookie", "Taco", "Pizza", "Bunny", "Racer", "Builder", "Blox", "Noob", "Slayer", "Cat",
+}
+local FIRST_NAMES = {
+	"Jayden", "Emma", "Liam", "Ava", "Noah", "Mia", "Ethan", "Zoe", "Logan", "Chloe",
+	"Mason", "Lily", "Aiden", "Ella", "Caleb", "Nora", "Owen", "Ruby", "Leo", "Maya",
 }
 
 type BotInfo = {
 	Name: string,
 	Skill: number,
+	Team: string?, -- in team matches
 	Loadout: { { Name: string, Rarity: number } },
 	Outfit: HumanoidDescription?, -- picked the first time the bot spawns
 }
@@ -44,7 +56,20 @@ local botInfo: { [string]: BotInfo } = {}
 local stashes: { [Model]: Folder } = {}
 local stashFolder: Folder
 
--- One random weapon for each slot: Primary, Secondary, Melee and a throwable
+-- Easy, medium or hard (see GameConfig.BotSkill): returns a skill from 0 to 1
+local function randomSkill(): number
+	local roll = math.random()
+	for _, tier in GameConfig.BotSkill do
+		roll -= tier.Chance
+		if roll <= 0 then
+			return tier.Min + math.random() * (tier.Max - tier.Min)
+		end
+	end
+	local last = GameConfig.BotSkill[#GameConfig.BotSkill]
+	return last.Min + math.random() * (last.Max - last.Min)
+end
+
+-- One random weapon for each slot: Primary, Secondary, Melee and an ability
 local function randomLoadout(): { { Name: string, Rarity: number } }
 	local bySlot: { [string]: { string } } = {}
 	for name, weapon in WeaponConfig.Weapons do
@@ -62,18 +87,39 @@ local function randomLoadout(): { { Name: string, Rarity: number } }
 	return loadout
 end
 
+local function pick(list: { string }): string
+	return list[math.random(1, #list)]
+end
+
+-- A made-up name in one of the styles people use on Roblox
+local function randomName(): string
+	local style = math.random(1, 7)
+	local word, thing = pick(NAME_WORDS), pick(NAME_THINGS)
+	if style == 1 then
+		return word .. thing .. math.random(1, 999)
+	elseif style == 2 then
+		return string.lower(word) .. "_" .. string.lower(thing) .. math.random(10, 99)
+	elseif style == 3 then
+		return "xX" .. word .. thing .. "Xx"
+	elseif style == 4 then
+		return pick(FIRST_NAMES) .. "_" .. math.random(2008, 2016)
+	elseif style == 5 then
+		return string.lower(pick(FIRST_NAMES)) .. string.lower(thing) .. math.random(100, 9999)
+	elseif style == 6 then
+		return "itz" .. pick(FIRST_NAMES) .. math.random(1, 99)
+	end
+	return thing .. "Master" .. math.random(1, 999)
+end
+
+-- A name no bot or player in this server has
 local function unusedName(): string
-	local options = {}
-	for _, name in BOT_NAMES do
-		local full = "Bot " .. name
-		if not botInfo[full] then
-			table.insert(options, full)
+	for _ = 1, 20 do
+		local name = randomName()
+		if not botInfo[name] and not Players:FindFirstChild(name) and #name <= 20 then
+			return name
 		end
 	end
-	if #options == 0 then
-		return "Bot " .. math.random(100, 999)
-	end
-	return options[math.random(1, #options)]
+	return "Player" .. math.random(10000, 99999)
 end
 
 -- A normal Roblox character wearing the bot's outfit
@@ -261,9 +307,11 @@ local function think(model: Model, info: BotInfo)
 	local path: { PathWaypoint } = {}
 	local pathIndex = 1
 	local nextPath = 0
-	local reaction = 0.15 + (1 - skill) * 0.6
-	local aimError = 0.4 + (1 - skill) * 4 -- studs of miss at 50 studs
-	local baseSpeed = GameConfig.Movement.WalkSpeed * (0.8 + skill * 0.2)
+	local reaction = 0.2 + (1 - skill) * 0.9
+	local aimError = 0.5 + (1 - skill) * 6 -- studs of miss at 50 studs
+	local triggerChance = 0.45 + skill * 0.55 -- easy bots don't shoot every chance they get
+	local baseSpeed = GameConfig.Movement.WalkSpeed * (0.78 + skill * 0.22)
+	local myTeam = info.Team
 
 	while model.Parent and humanoid.Health > 0 and RoundService.isMatchActive() do
 		local now = os.clock()
@@ -274,7 +322,7 @@ local function think(model: Model, info: BotInfo)
 		local bestVisible, bestVisibleDist = nil, math.huge
 		local bestAny, bestAnyDist = nil, math.huge
 		for _, other in CombatService.allTargets() do
-			if other ~= model then
+			if other ~= model and (myTeam == nil or CombatService.teamOf(other) ~= myTeam) then
 				local otherRoot = other:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local otherHumanoid = other:FindFirstChildOfClass("Humanoid")
 				if otherRoot and otherHumanoid and otherHumanoid.Health > 0 and (otherRoot.Position - Lobby.Origin).Magnitude > 100 then
@@ -302,7 +350,8 @@ local function think(model: Model, info: BotInfo)
 			-- Now and then throw a grenade at someone in the middle distance
 			-- (or drop a trap when they get close), aiming high so it arcs
 			-- onto them
-			if throwable and now >= nextThrowCheck and (model:GetAttribute("Throwables") or 0) > 0 and now - seenSince >= reaction then
+			local abilityReady = workspace:GetServerTimeNow() >= ((model:GetAttribute("AbilityReadyAt") :: number?) or 0)
+			if throwable and now >= nextThrowCheck and abilityReady and now - seenSince >= reaction then
 				nextThrowCheck = now + 1
 				local inRange = if throwable.Kind == "trap" then distance < 15 else distance > 20 and distance < 60
 				if inRange and math.random() < 0.12 + skill * 0.25 then
@@ -350,7 +399,7 @@ local function think(model: Model, info: BotInfo)
 			humanoid:MoveTo(root.Position + (approach + side * (0.4 + skill * 0.8)) * 10)
 
 			-- Shoot once we've reacted
-			if tool and now - seenSince >= reaction then
+			if tool and now - seenSince >= reaction and math.random() < triggerChance then
 				local aimPart = if targetHead and math.random() < skill * 0.5 then targetHead else targetRoot
 				local miss = aimError * (distance / 50)
 				local aimPoint = aimPart.Position
@@ -404,6 +453,7 @@ local function spawnBot(info: BotInfo)
 		return
 	end
 	local model = buildCharacter(info)
+	model:SetAttribute("Team", info.Team)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.MaxHealth = GameConfig.MaxHealth
 	humanoid.Health = GameConfig.MaxHealth
@@ -434,7 +484,7 @@ local function spawnBot(info: BotInfo)
 	for _, item in info.Loadout do
 		local weapon = WeaponConfig.Weapons[item.Name]
 		if weapon and weapon.Slot == "Throwable" then
-			CombatService.giveThrowables(model, item.Name, item.Rarity)
+			CombatService.giveThrowables(model, item.Name)
 		else
 			local tool = WeaponFactory.build(item.Name, item.Rarity)
 			if tool then
@@ -462,9 +512,11 @@ end
 -- Add this many bots to the match
 function BotService.fill(count: number)
 	for _ = 1, count do
+		local name = unusedName()
 		local info: BotInfo = {
-			Name = unusedName(),
-			Skill = GameConfig.BotSkill.Min + math.random() * (GameConfig.BotSkill.Max - GameConfig.BotSkill.Min),
+			Name = name,
+			Skill = randomSkill(),
+			Team = RoundService.pickTeam(name),
 			Loadout = randomLoadout(),
 			Outfit = nil,
 		}

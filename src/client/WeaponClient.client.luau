@@ -1,15 +1,18 @@
 -- WeaponClient: runs on each player's computer.
--- Locks the camera to first person, aims from the middle of the screen,
--- draws your shots the instant you click, and tells the server you fired.
+-- Uses first person in matches (third person in the lobby), aims from the
+-- middle of the screen, draws your shots the instant you click, and tells
+-- the server you fired.
 --   Click            fire
 --   Right-click      aim down sights (hold). How far it zooms depends on the
 --                    weapon (WeaponConfig.AimByClass); the sniper uses its scope.
 --   1-3 or scroll    switch weapons (Primary, Secondary, Melee)
 --   R                reload
---   G                throw a grenade (or drop a trap)
+--   F                quick melee: swing your melee weapon without switching
+--   G                use your ability (throw a grenade or drop a trap)
 --   H                pour a sugar packet into your mouth to heal
 
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +25,7 @@ local FpsState = require(script.Parent:WaitForChild("FpsState"))
 local CameraFx = require(script.Parent:WaitForChild("CameraFx"))
 local ClientVfx = require(script.Parent:WaitForChild("ClientVfx"))
 local Viewmodel = require(script.Parent:WaitForChild("Viewmodel"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local fireWeapon = remotes:WaitForChild("FireWeapon") :: RemoteEvent
@@ -29,11 +33,49 @@ local knockback = remotes:WaitForChild("Knockback") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("Reload") :: RemoteEvent
 local useSugar = remotes:WaitForChild("UseSugar") :: RemoteEvent
 local throwGrenade = remotes:WaitForChild("ThrowGrenade") :: RemoteEvent
+local quickMeleeRemote = remotes:WaitForChild("QuickMelee") :: RemoteEvent
 
 local player = Players.LocalPlayer
-player.CameraMode = Enum.CameraMode.LockFirstPerson
+
+---------------------------------------------------------------- Camera
+
+-- First person in the arena, third person in the lobby (look around at
+-- your character, the vote pads and the store)
+local function inArena(): boolean
+	local state = ReplicatedStorage:GetAttribute("RoundState")
+	return (state == "Playing" or state == "RoundOver") and not player:GetAttribute("InLobby")
+end
+
+local firstPerson: boolean? = nil
+local function updateCameraMode()
+	local wanted = inArena()
+	if wanted == firstPerson then
+		return
+	end
+	firstPerson = wanted
+	if wanted then
+		player.CameraMinZoomDistance = 0.5
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	else
+		player.CameraMode = Enum.CameraMode.Classic
+		-- Pull the camera back out behind you, then let you zoom freely
+		player.CameraMinZoomDistance = 12
+		task.delay(0.2, function()
+			if firstPerson == false then
+				player.CameraMinZoomDistance = 0.5
+			end
+		end)
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateCameraMode)
+player:GetAttributeChangedSignal("InLobby"):Connect(updateCameraMode)
+player.CharacterAdded:Connect(function()
+	task.defer(updateCameraMode)
+end)
+updateCameraMode()
 
 local Sugar = GameConfig.Sugar
+local QUICK_MELEE_TIME = GameConfig.QuickMeleeTime
 local THROW_TIME = 0.5 -- how long the throw takes (you can't shoot meanwhile)
 local THROW_RELEASE = 0.22 -- seconds after pressing G that the food leaves your hand
 
@@ -244,8 +286,8 @@ local function tryFire(tool: Tool)
 	if not stats or tool:GetAttribute("Reloading") then
 		return
 	end
-	if os.clock() < FpsState.throwingUntil then
-		return -- your hand is busy throwing
+	if os.clock() < FpsState.throwingUntil or os.clock() < FpsState.quickMeleeUntil then
+		return -- your hands are busy throwing or swinging
 	end
 	if FpsState.pouring then
 		cancelSugar() -- shooting stops the pour
@@ -284,7 +326,7 @@ local function canAim(): boolean
 	if not tool or not stats or not stats.AimFov then
 		return false
 	end
-	if FpsState.pouring or os.clock() < FpsState.throwingUntil or tool:GetAttribute("Reloading") then
+	if FpsState.pouring or os.clock() < FpsState.throwingUntil or os.clock() < FpsState.quickMeleeUntil or tool:GetAttribute("Reloading") then
 		return false
 	end
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -302,13 +344,18 @@ RunService.RenderStepped:Connect(function()
 	UserInputService.MouseDeltaSensitivity = if aiming
 		then math.tan(math.rad(FpsState.aimFov / 2)) / baseFovTan
 		else 1
+	-- No mouse pointer while it's locked to the middle (the crosshair is
+	-- there). Menus free the mouse, and then the pointer shows again.
+	UserInputService.MouseIconEnabled = UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter
+		or UiKit.mouseFreed()
+		or GuiService.MenuIsOpen
 end)
 
 local function setAimHeld(held: boolean)
 	FpsState.aimHeld = held
 end
 
----------------------------------------------------------------- Throwing (G)
+---------------------------------------------------------------- Ability (G)
 
 local lastThrow = 0
 local function throw()
@@ -318,12 +365,12 @@ local function throw()
 		return
 	end
 	local name = character:GetAttribute("ThrowableName")
-	local count = character:GetAttribute("Throwables")
-	if typeof(name) ~= "string" or typeof(count) ~= "number" or count <= 0 then
-		ClientVfx.sound("rbxasset://sounds/electronicpingshort.wav", nil, 0.25, 0.5) -- none left
+	local readyAt = (character:GetAttribute("AbilityReadyAt") :: number?) or 0
+	if typeof(name) ~= "string" or workspace:GetServerTimeNow() < readyAt then
+		ClientVfx.sound("rbxasset://sounds/electronicpingshort.wav", nil, 0.25, 0.5) -- still recharging
 		return
 	end
-	local stats = WeaponConfig.getStats(name, (character:GetAttribute("ThrowableRarity") :: number?) or 1)
+	local stats = WeaponConfig.getStats(name, 1)
 	if not stats then
 		return
 	end
@@ -343,6 +390,55 @@ local function throw()
 			CameraFx.kick(0.6, 0)
 		end
 	end)
+end
+
+---------------------------------------------------------------- Quick melee (F)
+
+-- Your melee weapon, in your hands or in your backpack
+local function meleeTool(): Tool?
+	local containers: { Instance? } = { player.Character, player:FindFirstChildOfClass("Backpack") }
+	for _, container in containers do
+		if container then
+			for _, child in container:GetChildren() do
+				if child:IsA("Tool") and child:GetAttribute("Slot") == "Melee" then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function quickMelee()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 or not inArena() then
+		return
+	end
+	local tool = meleeTool()
+	local stats = tool and statsOf(tool)
+	if not tool or not stats then
+		return
+	end
+	if tool == FpsState.tool then
+		tryFire(tool) -- already holding it: a normal swing
+		return
+	end
+	local now = os.clock()
+	if now < FpsState.throwingUntil or now < FpsState.quickMeleeUntil then
+		return
+	end
+	if now - (lastFired[tool] or 0) < math.max(stats.Cooldown, QUICK_MELEE_TIME) then
+		return
+	end
+	lastFired[tool] = now
+	cancelSugar()
+	holdingFire = false
+	FpsState.quickMeleeUntil = now + QUICK_MELEE_TIME
+	quickMeleeRemote:FireServer(getAimPoint(stats.Range or 10))
+	Viewmodel.quickMelee(tool, stats, QUICK_MELEE_TIME)
+	ClientVfx.sound(stats.Sound, nil, 0.5, 1)
+	CameraFx.kick(0.4, 0)
 end
 
 ---------------------------------------------------------------- Equipping
@@ -424,6 +520,7 @@ local function onCharacterAdded(character: Model)
 	FpsState.ammo = nil
 	FpsState.pouring = false
 	FpsState.throwingUntil = 0
+	FpsState.quickMeleeUntil = 0
 	currentStats = nil
 	Viewmodel.setTool(nil)
 	setAimHeld(false)
@@ -553,7 +650,7 @@ end, true, Enum.KeyCode.H, Enum.KeyCode.DPadUp)
 ContextActionService:SetTitle("Sugar", "Sugar")
 ContextActionService:SetPosition("Sugar", UDim2.new(1, -240, 1, -90))
 
--- G (or the Throw button on phones, or D-pad right) throws your grenade
+-- G (or the Throw button on phones, or D-pad right) uses your ability
 ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then
 		throw()
@@ -562,6 +659,17 @@ ContextActionService:BindAction("Throw", function(_, state: Enum.UserInputState)
 end, true, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
 ContextActionService:SetTitle("Throw", "Throw")
 ContextActionService:SetPosition("Throw", UDim2.new(1, -240, 1, -160))
+
+-- F (or the Melee button on phones, or the right stick click) swings your
+-- melee weapon without switching to it
+ContextActionService:BindAction("QuickMelee", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		quickMelee()
+	end
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.F, Enum.KeyCode.ButtonR3)
+ContextActionService:SetTitle("QuickMelee", "Melee")
+ContextActionService:SetPosition("QuickMelee", UDim2.new(1, -310, 1, -125))
 
 -- The server asks us to push our own character (from explosions, bonks and slips)
 knockback.OnClientEvent:Connect(function(velocity: Vector3)

@@ -236,7 +236,8 @@ for x = -1, 1, 2 do
 end
 
 -- Show a new weapon (or nothing). Called when you equip a tool.
-function Viewmodel.setTool(tool: Tool?)
+-- quick = true: it appears right away instead of coming up from below
+function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	if toolConnection then
 		toolConnection:Disconnect()
 		toolConnection = nil
@@ -317,7 +318,22 @@ function Viewmodel.setTool(tool: Tool?)
 	end
 
 	-- Bring it up from below the screen
-	lowered:reset(Vector3.new(1, 0, 0))
+	lowered:reset(Vector3.new(if quick then 0.3 else 1, 0, 0))
+end
+
+-- Quick melee (F): the melee weapon swings for a moment, then the weapon
+-- you were holding comes back up
+local quickToken = 0
+function Viewmodel.quickMelee(tool: Tool, stats, length: number)
+	quickToken += 1
+	local token = quickToken
+	Viewmodel.setTool(tool, true)
+	Viewmodel.onFire(stats)
+	task.delay(length, function()
+		if quickToken == token and currentTool == tool then
+			Viewmodel.setTool(FpsState.tool)
+		end
+	end)
 end
 
 -- Where your shots come out, in the world (for tracers)
