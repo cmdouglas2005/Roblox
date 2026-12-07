@@ -12,7 +12,8 @@
 --   Rod(size, position, color)         a cylinder lying forward: size = (width, width, length)
 --   Pill(size, position, color)        a rod with round ends: size = (width, width, length)
 -- Optional last argument: { Rot = Vector3 (degrees), Mat = material, Alpha = transparency,
---   Squeeze = true (squishes when you fire, like a squeeze bottle),
+--   Squeeze = true (squishes when you fire, like a squeeze bottle; or a
+--             Vector3 saying which of the part's own size axes squish),
 --   Spin = true (spins around SpinCenter, like a pizza on your finger) }
 --
 -- Each look can also set:
@@ -23,6 +24,7 @@
 --   Hand        "Left" = you hold it in your left hand and your right hand
 --               throws from it (fries, nuggets). The grip is then your left hand.
 --   SpinCenter  the point the Spin parts turn around (relative to the grip)
+--   Finger      true = a finger pokes up from your fist to SpinCenter (first person)
 --
 -- YOUR OWN MODELS (made in Studio, by Ropilot, in Blender, or from the
 -- Creator Store): put a Model named exactly like the weapon, for example
@@ -72,8 +74,6 @@ local Rod = shape("Rod")
 local Pill = shape("Pill")
 
 local GRIP = V(0.3, 0.85, 0.4)
-local PISTOL_GRIP = V(0.28, 0.75, 0.38)
-local PISTOL_SUPPORT = V(0.05, -0.2, 0.05)
 
 WeaponLooks.Models = {
 	---------------------------------------------------------------- Primary
@@ -133,20 +133,20 @@ WeaponLooks.Models = {
 		},
 	},
 	["Bucket of Chicken"] = {
-		Muzzle = V(0, 0.95, -2.9),
-		Support = V(0, 0.35, -1.5),
-		Hold = CFrame.new(1.05, -1.2, -1.75),
+		-- A bucket of fried chicken: fling drumsticks out of it
+		Hold = CFrame.new(1.05, -1.4, -1.85) * CFrame.Angles(math.rad(-12), math.rad(10), math.rad(-4)),
+		Muzzle = V(-0.1, 1.9, -0.7),
+		Support = V(-0.85, 0.35, -0.4),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(160, 30, 30)),
-			Rod(V(1.6, 1.6, 1.5), V(0, 0.95, -0.7), c(220, 40, 40)),
-			Rod(V(1.62, 1.62, 0.22), V(0, 0.95, -0.25), c(250, 250, 250)),
-			Rod(V(1.62, 1.62, 0.22), V(0, 0.95, -1.15), c(250, 250, 250)),
-			Pill(V(0.45, 0.45, 1.0), V(0.35, 1.2, -1.7), c(210, 140, 50)),
-			Pill(V(0.45, 0.45, 1.0), V(-0.35, 1.15, -1.65), c(200, 130, 45)),
-			Pill(V(0.45, 0.45, 1.0), V(0, 0.7, -1.7), c(215, 145, 55)),
-			Rod(V(0.3, 0.3, 1.0), V(0, 0.95, -2.35), c(70, 70, 75), { Mat = Enum.Material.Metal }),
-			Block(V(0.55, 0.6, 0.7), V(-0.65, 0.55, -0.7), c(245, 245, 245)),
-			Block(V(0.57, 0.15, 0.72), V(-0.65, 0.7, -0.7), c(220, 40, 40)),
+			Disc(V(1.5, 1.4, 1.5), V(-0.1, 0.6, -0.4), c(220, 40, 40)),
+			Disc(V(1.52, 0.22, 1.52), V(-0.1, 0.12, -0.4), c(250, 250, 250)),
+			Disc(V(1.52, 0.22, 1.52), V(-0.1, 1.08, -0.4), c(250, 250, 250)),
+			Pill(V(0.45, 0.45, 1.0), V(0.2, 1.45, -0.55), c(210, 140, 50), { Rot = V(70, 0, -15) }),
+			Pill(V(0.45, 0.45, 1.0), V(-0.4, 1.4, -0.3), c(200, 130, 45), { Rot = V(70, 0, 20) }),
+			Pill(V(0.45, 0.45, 1.0), V(-0.05, 1.5, -0.85), c(215, 145, 55), { Rot = V(55, 0, 0) }),
+			Ball(V(0.2, 0.2, 0.2), V(0.27, 1.95, -0.75), c(250, 245, 230)),
+			Ball(V(0.2, 0.2, 0.2), V(-0.5, 1.9, -0.48), c(250, 245, 230)),
+			Ball(V(0.2, 0.2, 0.2), V(-0.05, 1.92, -1.2), c(250, 245, 230)),
 		},
 	},
 	["Footlong Hot Dog"] = {
@@ -170,21 +170,22 @@ WeaponLooks.Models = {
 		},
 	},
 	["Popcorn Bucket"] = {
-		Muzzle = V(0, 0.85, -2.3),
-		Support = V(0, 0.3, -1.3),
-		Hold = CFrame.new(1.05, -1.2, -1.75),
+		-- A bucket of popcorn: jerk it and popcorn flies out
+		Hold = CFrame.new(1.05, -1.4, -1.85) * CFrame.Angles(math.rad(-12), math.rad(10), math.rad(-4)),
+		Muzzle = V(-0.1, 1.75, -0.4),
+		Support = V(-0.8, 0.35, -0.4),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(200, 30, 30)),
-			Rod(V(1.5, 1.5, 1.4), V(0, 0.9, -0.6), c(230, 40, 40)),
-			Rod(V(1.52, 1.52, 0.2), V(0, 0.9, -0.1), c(255, 255, 255)),
-			Rod(V(1.52, 1.52, 0.2), V(0, 0.9, -1.2), c(255, 255, 255)),
-			Ball(V(0.4, 0.4, 0.4), V(0.3, 1.4, -1.3), c(255, 245, 210)),
-			Ball(V(0.42, 0.42, 0.42), V(-0.35, 1.3, -1.35), c(255, 240, 200)),
-			Ball(V(0.4, 0.4, 0.4), V(0, 1.55, -1.2), c(255, 248, 215)),
-			Ball(V(0.38, 0.38, 0.38), V(0.45, 0.95, -1.4), c(255, 245, 210)),
-			Ball(V(0.4, 0.4, 0.4), V(-0.4, 0.75, -1.35), c(255, 240, 200)),
-			Rod(V(0.3, 0.3, 0.9), V(0.2, 0.85, -1.75), c(240, 240, 240)),
-			Rod(V(0.3, 0.3, 0.9), V(-0.2, 0.85, -1.75), c(240, 240, 240)),
+			Disc(V(1.35, 1.45, 1.35), V(-0.1, 0.62, -0.4), c(230, 40, 40)),
+			Disc(V(1.37, 0.2, 1.37), V(-0.1, 0.05, -0.4), c(255, 255, 255)),
+			Disc(V(1.37, 0.2, 1.37), V(-0.1, 0.62, -0.4), c(255, 255, 255)),
+			Disc(V(1.37, 0.2, 1.37), V(-0.1, 1.2, -0.4), c(255, 255, 255)),
+			Ball(V(1.25, 0.5, 1.25), V(-0.1, 1.38, -0.4), c(255, 245, 210)),
+			Ball(V(0.4, 0.4, 0.4), V(0.2, 1.6, -0.3), c(255, 245, 210)),
+			Ball(V(0.42, 0.42, 0.42), V(-0.4, 1.55, -0.45), c(255, 240, 200)),
+			Ball(V(0.4, 0.4, 0.4), V(-0.05, 1.72, -0.55), c(255, 248, 215)),
+			Ball(V(0.38, 0.38, 0.38), V(0.25, 1.5, -0.75), c(255, 245, 210)),
+			Ball(V(0.4, 0.4, 0.4), V(-0.35, 1.5, -0.05), c(255, 240, 200)),
+			Ball(V(0.36, 0.36, 0.36), V(0.1, 1.55, 0.05), c(250, 235, 190)),
 		},
 	},
 	["Oversized Burrito"] = {
@@ -204,35 +205,36 @@ WeaponLooks.Models = {
 	},
 
 	["Pepperoni Pizza"] = {
-		Muzzle = V(0, 0.5, -2.0),
-		Support = V(0, 0.3, -1.25),
+		-- A slice held by the crust: flick the pepperonis off it
+		Hold = CFrame.new(1.0, -1.1, -1.7) * CFrame.Angles(math.rad(4), math.rad(10), math.rad(-6)),
+		Muzzle = V(0, 0.1, -2.45),
+		Support = V(-0.1, -0.15, -1.2),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(170, 110, 55)),
-			Pill(V(0.42, 0.42, 1.5), V(0, 0.74, -0.3), c(205, 140, 70), { Rot = V(0, 90, 0) }),
-			Block(V(1.3, 0.16, 0.5), V(0, 0.72, -0.7), c(250, 205, 90)),
-			Block(V(1.0, 0.16, 0.5), V(0, 0.72, -1.15), c(250, 205, 90)),
-			Block(V(0.7, 0.16, 0.5), V(0, 0.72, -1.6), c(250, 205, 90)),
-			Block(V(0.42, 0.16, 0.45), V(0, 0.72, -2.02), c(250, 205, 90)),
-			Block(V(0.18, 0.16, 0.3), V(0, 0.72, -2.35), c(250, 205, 90)),
-			Disc(V(0.32, 0.05, 0.32), V(0.3, 0.81, -0.75), c(190, 45, 40)),
-			Disc(V(0.32, 0.05, 0.32), V(-0.3, 0.81, -0.85), c(190, 45, 40)),
-			Disc(V(0.28, 0.05, 0.28), V(0.05, 0.81, -1.35), c(190, 45, 40)),
-			Disc(V(0.22, 0.05, 0.22), V(0, 0.81, -1.85), c(190, 45, 40)),
-			Rod(V(0.28, 0.28, 1.1), V(0, 0.5, -1.4), c(170, 40, 35)),
+			Pill(V(0.42, 0.42, 1.5), V(0, 0.12, -0.05), c(205, 140, 70), { Rot = V(0, 90, 0) }),
+			Block(V(1.3, 0.16, 0.5), V(0, 0.1, -0.45), c(250, 205, 90)),
+			Block(V(1.0, 0.16, 0.5), V(0, 0.1, -0.9), c(250, 205, 90)),
+			Block(V(0.7, 0.16, 0.5), V(0, 0.1, -1.35), c(250, 205, 90)),
+			Block(V(0.42, 0.16, 0.45), V(0, 0.1, -1.77), c(250, 205, 90)),
+			Block(V(0.18, 0.16, 0.3), V(0, 0.1, -2.1), c(250, 205, 90)),
+			Disc(V(0.32, 0.05, 0.32), V(0.3, 0.19, -0.5), c(190, 45, 40)),
+			Disc(V(0.32, 0.05, 0.32), V(-0.3, 0.19, -0.6), c(190, 45, 40)),
+			Disc(V(0.28, 0.05, 0.28), V(0.05, 0.19, -1.1), c(190, 45, 40)),
+			Disc(V(0.22, 0.05, 0.22), V(0, 0.19, -1.6), c(190, 45, 40)),
 		},
 	},
 	["Taco"] = {
-		Muzzle = V(0, 0.75, -2.3),
-		Support = V(0, 0.3, -1.1),
+		-- A soft taco in your fist: squeeze it and the fillings shoot out
+		Hold = CFrame.new(1.0, -1.15, -1.7) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.1, 0.55, -2.0),
+		Support = V(-0.2, 0.0, -1.0),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(200, 150, 60)),
-			Ball(V(0.55, 1.1, 2.0), V(0, 0.75, -0.95), c(240, 195, 80)),
-			Block(V(0.42, 0.16, 1.6), V(0, 1.27, -0.95), c(110, 190, 60)),
-			Block(V(0.3, 0.1, 1.4), V(0.05, 1.35, -0.95), c(255, 200, 40)),
-			Ball(V(0.2, 0.2, 0.2), V(0.1, 1.38, -0.5), c(220, 50, 40)),
-			Ball(V(0.2, 0.2, 0.2), V(-0.08, 1.38, -1.1), c(220, 50, 40)),
-			Ball(V(0.2, 0.2, 0.2), V(0.06, 1.38, -1.5), c(220, 50, 40)),
-			Rod(V(0.26, 0.26, 0.6), V(0, 0.75, -2.0), c(200, 150, 60)),
+			Ball(V(0.6, 1.1, 2.0), V(-0.1, 0.45, -0.85), c(240, 195, 80), { Squeeze = V(1, 0.4, 0) }),
+			Block(V(0.42, 0.16, 1.6), V(-0.1, 0.97, -0.85), c(110, 190, 60)),
+			Block(V(0.3, 0.1, 1.4), V(-0.05, 1.05, -0.85), c(255, 200, 40)),
+			Ball(V(0.2, 0.2, 0.2), V(0, 1.08, -0.4), c(220, 50, 40)),
+			Ball(V(0.2, 0.2, 0.2), V(-0.18, 1.08, -1.0), c(220, 50, 40)),
+			Ball(V(0.2, 0.2, 0.2), V(-0.04, 1.08, -1.4), c(220, 50, 40)),
+			Ball(V(0.22, 0.2, 0.22), V(-0.1, 0.62, -1.82), c(130, 80, 45)),
 		},
 	},
 	["Orange Chicken"] = {
@@ -289,7 +291,7 @@ WeaponLooks.Models = {
 		},
 	},
 	["Hard-Shell Taco"] = {
-		Muzzle = V(0, 0.85, -2.3),
+		Muzzle = V(0, 0.85, -2.05),
 		Support = V(0, 0.3, -1.2),
 		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
@@ -299,11 +301,10 @@ WeaponLooks.Models = {
 			Block(V(0.36, 0.1, 1.6), V(0.05, 1.6, -0.95), c(255, 200, 40)),
 			Ball(V(0.22, 0.22, 0.22), V(0.12, 1.62, -0.5), c(220, 50, 40)),
 			Ball(V(0.22, 0.22, 0.22), V(-0.1, 1.62, -1.15), c(220, 50, 40)),
-			Rod(V(0.55, 0.55, 0.45), V(0, 0.85, -2.05), c(210, 160, 55)),
 		},
 	},
 	["Fortune Cookie"] = {
-		Muzzle = V(0, 0.8, -2.0),
+		Muzzle = V(0, 0.85, -1.3),
 		Support = V(0, 0.3, -1.0),
 		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
@@ -311,23 +312,25 @@ WeaponLooks.Models = {
 			Ball(V(1.2, 0.8, 1.0), V(0.3, 0.85, -0.8), c(235, 190, 110), { Rot = V(0, 0, 20) }),
 			Ball(V(1.2, 0.8, 1.0), V(-0.3, 0.85, -0.8), c(230, 185, 105), { Rot = V(0, 0, -20) }),
 			Block(V(0.9, 0.05, 0.22), V(0.55, 0.7, -1.25), c(255, 255, 255), { Rot = V(0, 20, 0) }),
-			Rod(V(0.5, 0.5, 0.7), V(0, 0.8, -1.6), c(215, 170, 95)),
 		},
 	},
 	["Waffle Cone"] = {
-		Muzzle = V(0, 0.85, -2.25),
-		Support = V(0, 0.35, -1.0),
-		Hold = CFrame.new(1.05, -1.2, -1.75),
+		-- An ice cream cone in your fist: fling scoops off the top
+		Hold = CFrame.new(1.05, -1.3, -1.75) * CFrame.Angles(math.rad(-25), math.rad(10), math.rad(-5)),
+		Muzzle = V(0, 1.75, -0.2),
+		Support = V(-0.5, -0.1, -0.05),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(180, 120, 60)),
-			Rod(V(0.3, 0.3, 0.4), V(0, 0.8, 0.05), c(200, 140, 70)),
-			Rod(V(0.5, 0.5, 0.5), V(0, 0.8, -0.4), c(210, 150, 80)),
-			Rod(V(0.7, 0.7, 0.5), V(0, 0.8, -0.85), c(215, 160, 90)),
-			Rod(V(0.9, 0.9, 0.5), V(0, 0.8, -1.3), c(220, 165, 95)),
-			Ball(V(1.0, 1.0, 0.9), V(0, 0.85, -1.8), c(255, 170, 195)),
-			Block(V(0.05, 0.05, 0.16), V(0.2, 1.3, -1.7), c(80, 200, 255), { Rot = V(0, 40, 0) }),
-			Block(V(0.05, 0.05, 0.16), V(-0.2, 1.25, -1.85), c(255, 230, 60), { Rot = V(0, -30, 0) }),
-			Block(V(0.05, 0.05, 0.16), V(0.05, 1.32, -2.0), c(120, 220, 90), { Rot = V(0, 70, 0) }),
+			Disc(V(0.28, 0.35, 0.28), V(0, -0.2, 0), c(200, 140, 70)),
+			Disc(V(0.45, 0.4, 0.45), V(0, 0.15, 0), c(210, 150, 80)),
+			Disc(V(0.62, 0.4, 0.62), V(0, 0.52, 0), c(215, 160, 90)),
+			Disc(V(0.8, 0.35, 0.8), V(0, 0.88, 0), c(220, 165, 95)),
+			Disc(V(0.86, 0.1, 0.86), V(0, 1.06, 0), c(205, 150, 80)),
+			Ball(V(0.95, 0.85, 0.95), V(0, 1.4, 0), c(255, 170, 195)),
+			Ball(V(0.3, 0.2, 0.3), V(0.3, 1.2, -0.25), c(255, 170, 195)),
+			Block(V(0.05, 0.05, 0.16), V(0.2, 1.8, -0.1), c(80, 200, 255), { Rot = V(0, 40, 0) }),
+			Block(V(0.05, 0.05, 0.16), V(-0.2, 1.75, -0.2), c(255, 230, 60), { Rot = V(0, -30, 0) }),
+			Block(V(0.05, 0.05, 0.16), V(0.05, 1.82, 0.15), c(120, 220, 90), { Rot = V(0, 70, 0) }),
+			Block(V(0.05, 0.05, 0.16), V(-0.15, 1.7, 0.25), c(255, 90, 140), { Rot = V(0, 10, 0) }),
 		},
 	},
 	["Double-Barrel Corn Dog"] = {
@@ -389,132 +392,156 @@ WeaponLooks.Models = {
 
 	---------------------------------------------------------------- Secondary
 	["Mustard Bottle"] = {
-		Muzzle = V(0, 0.55, -1.65),
-		Support = PISTOL_SUPPORT,
+		-- A squeeze bottle in your fist, nozzle forward
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.25, 0.12, -1.95),
+		Support = V(-0.3, -0.3, -0.35),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(220, 170, 20)),
-			Pill(V(0.6, 0.6, 1.3), V(0, 0.55, -0.4), c(250, 210, 30)),
-			Rod(V(0.4, 0.4, 0.25), V(0, 0.55, -1.1), c(220, 50, 40)),
-			Rod(V(0.14, 0.14, 0.35), V(0, 0.55, -1.4), c(220, 50, 40)),
+			Rod(V(0.7, 0.7, 1.5), V(-0.25, 0.12, -0.3), c(250, 210, 30), { Squeeze = true }),
+			Ball(V(0.7, 0.7, 0.4), V(-0.25, 0.12, -1.05), c(250, 210, 30), { Squeeze = true }),
+			Rod(V(0.48, 0.48, 0.25), V(-0.25, 0.12, -1.25), c(220, 50, 40)),
+			Rod(V(0.26, 0.26, 0.2), V(-0.25, 0.12, -1.45), c(220, 50, 40)),
+			Rod(V(0.12, 0.12, 0.35), V(-0.25, 0.12, -1.7), c(220, 50, 40)),
 		},
 	},
 	["Hot Sauce Bottle"] = {
-		Muzzle = V(0, 0.55, -1.6),
-		Support = PISTOL_SUPPORT,
+		-- A squeezy hot sauce bottle with a long neck
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.22, 0.12, -1.85),
+		Support = V(-0.28, -0.28, -0.3),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(140, 35, 20)),
-			Rod(V(0.55, 0.55, 1.0), V(0, 0.55, -0.3), c(230, 60, 20), { Alpha = 0.1 }),
-			Rod(V(0.57, 0.57, 0.45), V(0, 0.55, -0.3), c(245, 235, 205)),
-			Rod(V(0.26, 0.26, 0.45), V(0, 0.55, -1.0), c(230, 60, 20)),
-			Rod(V(0.32, 0.32, 0.25), V(0, 0.55, -1.35), c(40, 140, 60)),
+			Rod(V(0.6, 0.6, 1.1), V(-0.22, 0.12, -0.2), c(230, 60, 20), { Alpha = 0.1, Squeeze = true }),
+			Rod(V(0.62, 0.62, 0.5), V(-0.22, 0.12, -0.2), c(245, 235, 205), { Squeeze = true }),
+			Ball(V(0.6, 0.6, 0.35), V(-0.22, 0.12, -0.8), c(230, 60, 20), { Squeeze = true }),
+			Rod(V(0.26, 0.26, 0.45), V(-0.22, 0.12, -1.1), c(230, 60, 20)),
+			Rod(V(0.32, 0.32, 0.3), V(-0.22, 0.12, -1.45), c(40, 140, 60)),
+			Rod(V(0.14, 0.14, 0.2), V(-0.22, 0.12, -1.7), c(40, 140, 60)),
 		},
 	},
 	["Juice Box"] = {
-		Muzzle = V(0, 1.35, -1.5),
-		Support = PISTOL_SUPPORT,
+		-- Squeeze the box and juice squirts out of the straw
+		Hold = CFrame.new(0.85, -1.05, -1.55) * CFrame.Angles(0, math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.2, 1.42, -1.1),
+		Support = V(-0.62, 0.15, -0.2),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(220, 120, 30)),
-			Block(V(0.8, 1.0, 0.55), V(0, 0.65, -0.35), c(250, 150, 40)),
-			Block(V(0.82, 0.45, 0.4), V(0, 0.65, -0.35), c(255, 255, 255)),
-			Ball(V(0.08, 0.3, 0.3), V(0.42, 0.65, -0.35), c(255, 160, 30)),
-			Disc(V(0.12, 0.25, 0.12), V(0, 1.25, -0.55), c(250, 250, 250)),
-			Rod(V(0.12, 0.12, 0.95), V(0, 1.35, -1.0), c(250, 250, 250)),
+			Block(V(0.8, 1.1, 0.55), V(-0.2, 0.35, -0.25), c(250, 150, 40), { Squeeze = V(1, 0, 0.6) }),
+			Block(V(0.82, 0.45, 0.57), V(-0.2, 0.35, -0.25), c(255, 255, 255), { Squeeze = V(1, 0, 0.6) }),
+			Ball(V(0.3, 0.3, 0.08), V(-0.2, 0.35, 0.05), c(255, 160, 30)),
+			Disc(V(0.12, 0.35, 0.12), V(-0.2, 1.05, -0.4), c(250, 250, 250)),
+			Rod(V(0.12, 0.12, 0.8), V(-0.2, 1.26, -0.74), c(250, 250, 250), { Rot = V(25, 0, 0) }),
 		},
 	},
 
 	["Soy Sauce Dispenser"] = {
-		Muzzle = V(0, 1.15, -1.25),
-		Support = PISTOL_SUPPORT,
+		-- A glass dispenser with a red cap: tip it forward to pour
+		Hold = CFrame.new(0.85, -1.05, -1.55) * CFrame.Angles(math.rad(-25), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.2, 1.08, -1.0),
+		Support = V(-0.62, 0.1, -0.15),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(60, 40, 30)),
-			Ball(V(0.75, 0.9, 0.75), V(0, 0.65, -0.35), c(90, 50, 30), { Alpha = 0.15 }),
-			Disc(V(0.45, 0.2, 0.45), V(0, 1.15, -0.35), c(200, 40, 40)),
-			Rod(V(0.12, 0.12, 0.75), V(0, 1.15, -0.85), c(200, 40, 40)),
+			Ball(V(0.8, 0.95, 0.8), V(-0.2, 0.35, -0.2), c(90, 50, 30), { Alpha = 0.15 }),
+			Disc(V(0.5, 0.22, 0.5), V(-0.2, 0.85, -0.2), c(200, 40, 40)),
+			Rod(V(0.13, 0.13, 0.7), V(-0.2, 0.96, -0.6), c(200, 40, 40), { Rot = V(15, 0, 0) }),
 		},
 	},
 	["Wasabi Tube"] = {
-		Muzzle = V(0, 0.6, -1.4),
-		Support = PISTOL_SUPPORT,
+		-- A tube you squeeze like toothpaste
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.15, 0.1, -1.4),
+		Support = V(-0.2, -0.22, 0.4),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(90, 150, 60)),
-			Block(V(0.6, 0.35, 1.3), V(0, 0.6, -0.45), c(120, 190, 70)),
-			Block(V(0.62, 0.37, 0.35), V(0, 0.6, -0.55), c(245, 245, 240)),
-			Rod(V(0.4, 0.4, 0.25), V(0, 0.6, -1.15), c(250, 250, 250)),
+			Block(V(0.65, 0.38, 1.4), V(-0.15, 0.1, -0.2), c(120, 190, 70), { Squeeze = V(0.3, 1, 0) }),
+			Block(V(0.67, 0.4, 0.4), V(-0.15, 0.1, -0.3), c(245, 245, 240), { Squeeze = V(0.3, 1, 0) }),
+			Block(V(0.7, 0.12, 0.15), V(-0.15, 0.1, 0.55), c(100, 160, 60)),
+			Rod(V(0.32, 0.32, 0.15), V(-0.15, 0.1, -0.97), c(120, 190, 70)),
+			Rod(V(0.14, 0.14, 0.3), V(-0.15, 0.1, -1.2), c(120, 190, 70)),
 		},
 	},
 	["Coffee Cup"] = {
-		Muzzle = V(0, 0.82, -1.1),
-		Support = PISTOL_SUPPORT,
+		-- A hot cup of coffee: flick it and it splashes out through the lid
+		Hold = CFrame.new(0.85, -1.1, -1.55) * CFrame.Angles(math.rad(-10), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.2, 1.2, -0.5),
+		Support = V(-0.62, 0.1, -0.2),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(150, 100, 60)),
-			Rod(V(0.75, 0.75, 1.0), V(0, 0.6, -0.4), c(245, 240, 230)),
-			Rod(V(0.78, 0.78, 0.42), V(0, 0.6, -0.4), c(160, 110, 65)),
-			Rod(V(0.82, 0.82, 0.12), V(0, 0.6, -0.95), c(60, 40, 30)),
-			Rod(V(0.15, 0.15, 0.2), V(0, 0.82, -1.02), c(60, 40, 30)),
+			Disc(V(0.75, 1.15, 0.75), V(-0.2, 0.4, -0.2), c(245, 240, 230)),
+			Disc(V(0.78, 0.42, 0.78), V(-0.2, 0.4, -0.2), c(160, 110, 65)),
+			Disc(V(0.82, 0.12, 0.82), V(-0.2, 1.02, -0.2), c(60, 40, 30)),
+			Disc(V(0.15, 0.1, 0.15), V(-0.2, 1.12, -0.48), c(60, 40, 30)),
 		},
 	},
 	["Candy Dispenser"] = {
-		Muzzle = V(0, 1.0, -0.9),
-		Support = PISTOL_SUPPORT,
+		-- Click the head back and a candy pops out
+		Hold = CFrame.new(0.85, -1.05, -1.55) * CFrame.Angles(0, math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.15, 0.75, -0.6),
+		Support = V(-0.55, 0.1, -0.1),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(60, 140, 230)),
-			Block(V(0.36, 1.0, 0.46), V(0, 0.55, -0.3), c(80, 170, 255)),
-			Ball(V(0.56, 0.56, 0.56), V(0, 1.22, -0.35), c(255, 215, 80)),
-			Ball(V(0.08, 0.08, 0.08), V(0.12, 1.3, -0.62), c(30, 30, 30)),
-			Ball(V(0.08, 0.08, 0.08), V(-0.12, 1.3, -0.62), c(30, 30, 30)),
-			Block(V(0.26, 0.12, 0.35), V(0, 1.0, -0.65), c(255, 120, 200)),
+			Block(V(0.36, 1.0, 0.46), V(-0.15, 0.25, -0.15), c(80, 170, 255)),
+			Ball(V(0.56, 0.56, 0.56), V(-0.15, 0.95, -0.2), c(255, 215, 80)),
+			Ball(V(0.08, 0.08, 0.08), V(-0.03, 1.03, -0.47), c(30, 30, 30)),
+			Ball(V(0.08, 0.08, 0.08), V(-0.27, 1.03, -0.47), c(30, 30, 30)),
+			Block(V(0.26, 0.12, 0.35), V(-0.15, 0.73, -0.5), c(255, 120, 200)),
 		},
 	},
 	["Whipped Cream Can"] = {
-		Muzzle = V(0, 0.6, -1.5),
-		Support = PISTOL_SUPPORT,
+		-- Press the nozzle and cream sprays out
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.25, 0.15, -1.6),
+		Support = V(-0.3, -0.3, 0.2),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(170, 175, 185)),
-			Rod(V(0.56, 0.56, 1.3), V(0, 0.6, -0.4), c(215, 220, 230), { Mat = Enum.Material.Metal }),
-			Rod(V(0.58, 0.58, 0.3), V(0, 0.6, -0.3), c(120, 180, 255)),
-			Rod(V(0.3, 0.3, 0.15), V(0, 0.6, -1.1), c(250, 250, 250)),
-			Rod(V(0.16, 0.16, 0.3), V(0, 0.6, -1.3), c(250, 250, 250)),
+			Rod(V(0.6, 0.6, 1.3), V(-0.25, 0.12, -0.25), c(215, 220, 230), { Mat = Enum.Material.Metal }),
+			Rod(V(0.62, 0.62, 0.35), V(-0.25, 0.12, -0.15), c(120, 180, 255)),
+			Ball(V(0.6, 0.6, 0.3), V(-0.25, 0.12, -0.9), c(215, 220, 230), { Mat = Enum.Material.Metal }),
+			Rod(V(0.3, 0.3, 0.15), V(-0.25, 0.12, -1.08), c(250, 250, 250)),
+			Rod(V(0.16, 0.16, 0.4), V(-0.25, 0.14, -1.33), c(250, 250, 250), { Rot = V(8, 0, 0) }),
 		},
 	},
 	["Mini Corn Dog"] = {
-		Muzzle = V(0, 0.6, -1.25),
-		Support = PISTOL_SUPPORT,
+		-- A couple of mini corn dogs on sticks: toss them
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(8), math.rad(12), math.rad(-4)),
+		Muzzle = V(0, 0.2, -1.3),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(200, 160, 110)),
-			Pill(V(0.38, 0.38, 1.2), V(0.2, 0.6, -0.55), c(225, 160, 60)),
-			Pill(V(0.38, 0.38, 1.2), V(-0.2, 0.6, -0.55), c(220, 155, 55)),
-			Ball(V(0.24, 0.24, 0.12), V(0.2, 0.6, -1.16), c(190, 70, 50)),
-			Ball(V(0.24, 0.24, 0.12), V(-0.2, 0.6, -1.16), c(190, 70, 50)),
+			Rod(V(0.08, 0.08, 0.75), V(0.12, 0.05, -0.05), c(215, 180, 130)),
+			Rod(V(0.08, 0.08, 0.75), V(-0.12, 0.05, -0.05), c(215, 180, 130)),
+			Pill(V(0.36, 0.36, 0.95), V(0.15, 0.08, -0.75), c(225, 160, 60)),
+			Pill(V(0.36, 0.36, 0.95), V(-0.15, 0.08, -0.75), c(220, 155, 55)),
+			Block(V(0.06, 0.04, 0.3), V(0.15, 0.27, -0.7), c(255, 210, 40), { Rot = V(0, 30, 0) }),
+			Block(V(0.06, 0.04, 0.3), V(-0.15, 0.27, -0.8), c(220, 50, 40), { Rot = V(0, -30, 0) }),
 		},
 	},
 	["Salt Shaker"] = {
-		Muzzle = V(0, 0.6, -1.15),
-		Support = PISTOL_SUPPORT,
+		-- Shake it and salt flies out of the holes
+		Hold = CFrame.new(0.85, -0.95, -1.55) * CFrame.Angles(math.rad(3), math.rad(12), math.rad(-4)),
+		Muzzle = V(-0.15, 0.12, -1.2),
 		Parts = {
-			Block(PISTOL_GRIP, V(0, 0, 0), c(200, 205, 210)),
-			Rod(V(0.6, 0.6, 0.9), V(0, 0.6, -0.35), c(250, 250, 250), { Alpha = 0.25 }),
-			Rod(V(0.5, 0.5, 0.7), V(0, 0.6, -0.35), c(255, 255, 255)),
-			Rod(V(0.62, 0.62, 0.3), V(0, 0.6, -0.95), c(190, 195, 200), { Mat = Enum.Material.Metal }),
+			Rod(V(0.6, 0.6, 0.9), V(-0.15, 0.12, -0.3), c(250, 250, 250), { Alpha = 0.25 }),
+			Rod(V(0.5, 0.5, 0.7), V(-0.15, 0.12, -0.3), c(255, 255, 255)),
+			Rod(V(0.62, 0.62, 0.3), V(-0.15, 0.12, -0.9), c(190, 195, 200), { Mat = Enum.Material.Metal }),
+			Ball(V(0.07, 0.07, 0.07), V(-0.05, 0.2, -1.06), c(60, 60, 65)),
+			Ball(V(0.07, 0.07, 0.07), V(-0.25, 0.2, -1.06), c(60, 60, 65)),
+			Ball(V(0.07, 0.07, 0.07), V(-0.15, 0.03, -1.06), c(60, 60, 65)),
 		},
 	},
 	["Whole Pizza"] = {
-		Muzzle = V(0, 0.85, -2.75),
-		Support = V(0, 0.4, -1.9),
-		Hold = CFrame.new(1.05, -1.2, -1.75),
+		-- A whole pizza spinning on your finger: the toppings fly off. It
+		-- spins faster while you fire.
+		Hold = CFrame.new(0.95, -1.35, -1.9),
+		SpinCenter = V(0, 0.75, 0.1),
+		Finger = true,
+		Muzzle = V(0, 0.8, -0.85),
 		Parts = {
-			Block(GRIP, V(0, 0, 0), c(170, 110, 55)),
-			Block(V(0.5, 0.4, 1.7), V(0, 0.85, -0.9), c(205, 140, 70)),
-			Disc(V(1.9, 0.18, 1.9), V(0, 1.15, -0.8), c(210, 150, 75)),
-			Disc(V(1.7, 0.06, 1.7), V(0, 1.25, -0.8), c(250, 205, 90)),
-			Disc(V(0.3, 0.05, 0.3), V(0.45, 1.29, -0.6), c(190, 45, 40)),
-			Disc(V(0.3, 0.05, 0.3), V(-0.4, 1.29, -1.0), c(190, 45, 40)),
-			Disc(V(0.3, 0.05, 0.3), V(0.1, 1.29, -1.35), c(190, 45, 40)),
-			Disc(V(0.3, 0.05, 0.3), V(-0.15, 1.29, -0.3), c(190, 45, 40)),
-			Rod(V(0.28, 0.28, 1.3), V(0, 0.85, -2.1), c(170, 40, 35)),
+			Disc(V(1.9, 0.14, 1.9), V(0, 0.75, 0.1), c(210, 150, 75), { Spin = true }),
+			Disc(V(1.72, 0.06, 1.72), V(0, 0.84, 0.1), c(250, 205, 90), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(0.5, 0.88, 0.25), c(190, 45, 40), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(-0.45, 0.88, -0.15), c(190, 45, 40), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(0.1, 0.88, -0.45), c(190, 45, 40), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(-0.2, 0.88, 0.62), c(190, 45, 40), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(0.35, 0.88, -0.2), c(190, 45, 40), { Spin = true }),
+			Disc(V(0.3, 0.05, 0.3), V(-0.55, 0.88, 0.4), c(190, 45, 40), { Spin = true }),
+			Block(V(0.2, 0.05, 0.12), V(0.15, 0.88, 0.45), c(70, 150, 60), { Rot = V(0, 30, 0), Spin = true }),
+			Block(V(0.2, 0.05, 0.12), V(-0.35, 0.88, 0.1), c(70, 150, 60), { Rot = V(0, -50, 0), Spin = true }),
 		},
 	},
 	["Loaded Nachos"] = {
-		Muzzle = V(0, 0.85, -2.85),
+		Muzzle = V(0, 1.0, -1.6),
 		Support = V(0, 0.35, -1.6),
 		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
@@ -527,11 +554,10 @@ WeaponLooks.Models = {
 			Block(V(0.42, 0.05, 0.42), V(0.1, 1.05, -1.15), c(240, 205, 90), { Rot = V(20, 10, -10) }),
 			Block(V(0.42, 0.05, 0.42), V(-0.35, 0.98, -1.25), c(240, 205, 90), { Rot = V(-15, 45, 5) }),
 			Disc(V(0.18, 0.06, 0.18), V(0.2, 1.08, -0.9), c(90, 170, 50)),
-			Rod(V(0.32, 0.32, 1.3), V(0, 0.85, -2.15), c(90, 170, 50)),
 		},
 	},
 	["Takeout Box"] = {
-		Muzzle = V(0, 0.9, -2.7),
+		Muzzle = V(0, 2.2, -1.9),
 		Support = V(0, 0.4, -1.4),
 		Hold = CFrame.new(1.05, -1.2, -1.75),
 		Parts = {
@@ -541,7 +567,8 @@ WeaponLooks.Models = {
 			Block(V(1.1, 0.06, 0.5), V(0, 1.45, -0.25), c(245, 245, 240), { Rot = V(-35, 0, 0) }),
 			Block(V(1.1, 0.06, 0.5), V(0, 1.45, -1.05), c(245, 245, 240), { Rot = V(35, 0, 0) }),
 			Ball(V(0.8, 0.4, 0.7), V(0, 1.38, -0.65), c(250, 240, 200)),
-			Rod(V(0.26, 0.26, 1.4), V(0, 0.9, -1.95), c(200, 40, 40)),
+			Rod(V(0.1, 0.1, 1.6), V(0.1, 1.76, -1.26), c(210, 170, 110), { Rot = V(35, 3, 0) }),
+			Rod(V(0.1, 0.1, 1.6), V(-0.08, 1.78, -1.22), c(210, 170, 110), { Rot = V(38, -3, 0) }),
 		},
 	},
 	["Giant Soda Cup"] = {
@@ -827,6 +854,7 @@ local function customLook(weaponName: string)
 		Hold = if typeof(hold) == "CFrame" then hold else (base and base.Hold),
 		Hand = source:GetAttribute("Hand") or (base and base.Hand),
 		SpinCenter = base and base.SpinCenter,
+		Finger = base and base.Finger,
 	}
 	customCache[weaponName] = look
 	return look
@@ -900,7 +928,8 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 		local part = newPart(partSpec, name)
 		local extra = applyShape(part, partSpec)
 		if partSpec.Squeeze then
-			part:SetAttribute("Squeeze", true)
+			-- true, or which of the part's own size axes squish (a Vector3)
+			part:SetAttribute("Squeeze", if typeof(partSpec.Squeeze) == "Vector3" then partSpec.Squeeze else true)
 		end
 		if partSpec.Spin then
 			part:SetAttribute("Spin", true)

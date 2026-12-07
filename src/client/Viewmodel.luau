@@ -125,6 +125,11 @@ local function sizeArms()
 end
 sizeArms()
 
+-- A finger poking up out of your fist (a pizza spins on it)
+local finger = newPart(Vector3.new(0.12, 0.3, 0.12), Color3.fromRGB(255, 205, 160), rig)
+finger.LocalTransparencyModifier = 1
+local fingerLength = 0
+
 -- The sugar packet you pour into your mouth
 local packet = Instance.new("Model")
 packet.Name = "SugarPacket"
@@ -290,6 +295,8 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	useAction = nil
 	squeezeAmount, appliedSqueeze = 0, 0
 	spinSpeed, spinAngle = 0, 0
+	fingerLength = 0
+	finger.LocalTransparencyModifier = 1
 	throwStarted = -math.huge
 	action = nil
 	reloadStart = nil
@@ -321,15 +328,18 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 			shrink(part, size)
 			local scaledOffset = CFrame.new(offset.Position * size) * offset.Rotation
 			table.insert(weaponPieces, { Part = part, Offset = scaledOffset })
-			if part:GetAttribute("Squeeze") then
+			local squeeze = part:GetAttribute("Squeeze")
+			if squeeze then
 				-- Cylinders run along their X, so they get thinner in Y and Z.
-				-- Balls shrink evenly; boxes squish in width and height.
+				-- Balls shrink evenly; boxes squish in width and height. A
+				-- Vector3 picks the axes itself.
 				local shape = if part:IsA("Part") then part.Shape else nil
 				table.insert(squishy, {
 					Part = part,
 					Base = part.Size,
-					Axes = if shape == Enum.PartType.Cylinder
-						then Vector3.new(0, 1, 1)
+					Axes = if typeof(squeeze) == "Vector3" and shape ~= Enum.PartType.Ball
+						then squeeze
+						elseif shape == Enum.PartType.Cylinder then Vector3.new(0, 1, 1)
 						elseif shape == Enum.PartType.Ball then Vector3.one
 						else Vector3.new(1, 1, 0),
 				})
@@ -365,6 +375,12 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	support = if look and look.Support then look.Support * size else nil
 	reach = -hold.Position.Z + (if muzzle then -muzzle.Z else 1.2 * size)
 	sizeArms()
+	-- A pizza spinning on your finger: the finger goes from the top of your
+	-- fist up to the bottom of the pizza
+	if look and look.Finger and next(spinParts) ~= nil then
+		fingerLength = math.max(0, spinCenter.Y - 0.05 * size - 0.15 * armScale)
+		finger.Size = Vector3.new(0.12 * armScale, math.max(fingerLength, 0.01), 0.12 * armScale)
+	end
 
 	-- Aiming down sights: the weapon comes to the middle of the screen with
 	-- its top just under the crosshair. It also moves further away, so the
@@ -955,6 +971,11 @@ local function update(dt: number)
 	else
 		-- Right hand on the grip
 		placeArm(rightArm, gripCF, cameraCF, parts, cframes)
+		if fingerLength > 0.02 then
+			finger.LocalTransparencyModifier = if hiddenNow then 1 else 0
+			table.insert(parts, finger)
+			table.insert(cframes, rigCF * CFrame.new(spinCenter.X, 0.15 * armScale + fingerLength / 2, spinCenter.Z))
+		end
 	end
 
 	-- Left hand: throwing, on the sugar packet, on the weapon, or out of sight
@@ -1034,6 +1055,7 @@ local function onCharacterAdded(character: Model)
 	if hand and hand:IsA("BasePart") then
 		rightArm.Hand.Color = hand.Color
 		leftArm.Hand.Color = hand.Color
+		finger.Color = hand.Color
 	end
 end
 player.CharacterAdded:Connect(onCharacterAdded)

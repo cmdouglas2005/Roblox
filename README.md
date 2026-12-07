@@ -139,8 +139,12 @@ hand and throw with your right: fries fly like throwing knives and stick in
 walls (and people), nuggets are thrown like rocks and bounce. The Shish Kebab
 is thrown like a spear. Thrown food takes a moment to get there and drops a
 little, so lead moving targets. Every other weapon now shoots its own food
-too (pickles, pepperonis, popcorn, chips, salt, sauces) instead of a tracer.
-How each one is used is in `src/shared/WeaponUse.luau`.
+too (pickles, pepperonis, popcorn, chips, salt, sauces) instead of a tracer,
+and is held like the real thing: sauce bottles and the wasabi tube squish in
+your fist, buckets of popcorn and chicken get jerked forward, the Whole Pizza
+spins on your finger (faster while you fire), the coffee splashes out of the
+lid. How each one is used is in `src/shared/WeaponUse.luau`, and how it looks
+in `src/shared/WeaponLooks.luau`.
 
 LMGs and rocket launchers are held in both hands even though they're
 Secondaries. If you had one equipped as a Primary before, your Primary went
