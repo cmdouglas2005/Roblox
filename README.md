@@ -42,6 +42,15 @@ in a match.
   door into the service hallways behind them, so you can sneak around. Bots fill
   this map up to 10 fighters. Change the store names and insides in the
   `STORES` list at the top of `src/server/Maps/Mall.luau`.
+- **Bar & Diner** (built by Ropilot): a huge two-floor diner under a glass
+  roof, sized for about 25 players. A Greasy Spoon diner with booths, a long
+  counter and a kitchen; an island soda bar with a bottle tower, a milkshake
+  counter and a live music stage in the middle; a pool hall with arcade games
+  and a crate storage room. Balconies run all the way around upstairs, with two
+  bridges across and four staircases. Bots fill it up to 16 fighters. Its
+  furniture is copied from **ServerStorage > BarDinerProps** (and soda machines
+  and planters from **ServerStorage > FoodCourtProps**), which live only in the
+  place file.
 
 Soda cups on some tables and counters give you health back.
 

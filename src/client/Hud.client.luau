@@ -1233,7 +1233,8 @@ local function updateRound()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
 	local message = ReplicatedStorage:GetAttribute("Message") or ""
-	local mapName = ReplicatedStorage:GetAttribute("MapName") or "Random"
+	-- (the label uses rich text, so "&" in a map name like "Bar & Diner" is escaped)
+	local mapName = string.gsub(ReplicatedStorage:GetAttribute("MapName") or "Random", "&", "&amp;")
 	if state == "Playing" then
 		local modeName = ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All"
 		local teams = teamScoreText()

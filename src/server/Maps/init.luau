@@ -14,4 +14,5 @@ return {
 	require(script.Kitchen),
 	require(script.Rooftop),
 	require(script.Mall),
+	require(script.BarDiner), -- built by Ropilot
 }
