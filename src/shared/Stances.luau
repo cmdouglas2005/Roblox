@@ -21,9 +21,10 @@ Stances.Valid = { Stand = true, Crouch = true, Prone = true, Slide = true }
 -- 60%). Standing still you take a knee: one foot forward, the other knee
 -- on the floor. Moving, you walk low with both knees bent.
 Stances.CrouchHipFraction = 0.6
--- Hip height while sliding, as a part of the standing hip height (0.45 =
--- 45%): sitting low, leaning back, front leg out along the floor
-Stances.SlideHipFraction = 0.45
+-- Hip height while sliding, as a part of the standing hip height (0.46 =
+-- 46%, which drops a normal body about 1.2 studs, like Ropilot's slide
+-- animation): sitting low, leaning back, front leg out
+Stances.SlideHipFraction = 0.46
 -- Hip height while lying down (the belly rests on the floor)
 Stances.ProneHipHeight = 0.5
 -- How far (studs) you crawl for each pull of an arm while lying down
@@ -269,21 +270,29 @@ local function targetsFor(character: Model, rig: Rig, stance: string, cycle: num
 	elseif stance == "Prone" then
 		return proneTargets(rig, cycle, move)
 	elseif stance == "Slide" then
-		-- Feet first: sitting low and leaning back, the front leg out along
-		-- the floor, the back leg tucked under it, the left hand trailing on
-		-- the floor and the right arm holding the weapon out in front
+		-- Feet first, in Ropilot's slide pose (its Slide animation, kept in
+		-- ServerStorage > RopilotAnimations): leaning back a little, the right
+		-- leg out in front, the left leg tucked under it, the left arm out to
+		-- the side for balance and the right arm holding the weapon forward.
+		-- The animation also drops the hips about 1.2 studs; here the hip
+		-- height does that (SlideHipFraction), so the camera and hitbox drop too.
+		local euler = CFrame.fromEulerAnglesXYZ
 		return {
-			Root = pitch(0.8), -- lean back
-			Waist = pitch(-0.1),
-			Neck = pitch(-0.5), -- keep looking ahead
-			RightHip = pitch(0.75), -- front leg out straight
-			RightKnee = pitch(-0.1),
-			RightAnkle = pitch(-0.6), -- toes up, heel on the floor
-			LeftHip = bend(0.45, -0.25), -- back leg bent under
-			LeftKnee = pitch(-2.6),
-			LeftAnkle = pitch(-0.9),
-			RightShoulder = pitch(0.8), -- weapon pointing forward
-			LeftShoulder = bend(-1.0, -0.35), -- hand back on the floor
+			Root = euler(0.384, 0, 0), -- lean back about 22 degrees
+			Waist = euler(0.0709, -0.1741, 0.0123), -- chest turned a little
+			Neck = euler(-0.4598, 0.1567, 0.0771), -- keep looking ahead
+			RightHip = euler(0.9058, 0.0687, 0.0538), -- front leg out
+			RightKnee = pitch(-0.1048),
+			RightAnkle = pitch(-0.3491),
+			LeftHip = euler(1.5351, -0.2093, -0.0074), -- back leg tucked under
+			LeftKnee = pitch(-1.885),
+			LeftAnkle = pitch(0.2618),
+			RightShoulder = euler(0.674, 0.1646, -0.1301), -- weapon forward
+			RightElbow = pitch(0.6981),
+			RightWrist = CFrame.identity,
+			LeftShoulder = euler(-0.5236, 0, -1.0472), -- arm out to the side
+			LeftElbow = pitch(0.4363),
+			LeftWrist = CFrame.identity,
 		}
 	end
 	return nil

@@ -59,7 +59,7 @@ Soda cups on some tables and counters give you health back.
 | Key | Move |
 | --- | --- |
 | Tap C or Ctrl | Crouch: you take a knee when you stop (one foot forward, the other knee on the floor) and walk low when you move. Smaller and harder to hit, but slower. Tap again to stand up |
-| Tap C or Ctrl while running | **Slide**: feet first along the floor with a burst of speed that slows down. Keep holding to stay crouched at the end |
+| Tap C or Ctrl while running | **Slide**: feet first along the floor with a burst of speed that slows down (the body uses Ropilot's slide pose: right leg out in front, left leg tucked, left arm out for balance). Keep holding to stay crouched at the end |
 | Hold C or Ctrl | Lie down (prone): flat on your stomach, up on your elbows with your weapon out in front. Walk to army-crawl slowly (your elbows and knees take turns). Tap C or Ctrl, or press Space, to get up |
 | Space | Jump (also gets you up, or jumps you out of a slide and keeps the speed) |
 | Shift | Dash where you're moving, works in the air (**Hot Sauce** perk only) |
