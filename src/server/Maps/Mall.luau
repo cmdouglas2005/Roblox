@@ -56,6 +56,10 @@ local GLASS = Color3.fromRGB(190, 225, 240)
 local CONCRETE = Color3.fromRGB(165, 165, 170)
 local WOOD = Color3.fromRGB(170, 120, 75)
 local LEAF = Color3.fromRGB(70, 150, 70)
+local SERVICE_GRAY = Color3.fromRGB(150, 152, 158) -- bare concrete in the service hallways
+local SHELF_METAL = Color3.fromRGB(120, 122, 132)
+local SHELF_BASE = Color3.fromRGB(70, 72, 80)
+local PRODUCT_HEIGHTS = { 0.9, 1.25, 0.7, 1.1, 0.8 }
 local PRODUCTS = {
 	Color3.fromRGB(230, 70, 60),
 	Color3.fromRGB(60, 140, 230),
@@ -71,8 +75,8 @@ local Mall = {
 	Fighters = 10, -- bots fill the match up to this many (it's a big map)
 	Lighting = {
 		ClockTime = 12.5,
-		Ambient = Color3.fromRGB(150, 145, 158), -- brighter indoors
-		ExposureCompensation = 0,
+		Ambient = Color3.fromRGB(118, 114, 126), -- a little brighter indoors
+		ExposureCompensation = -0.15,
 	},
 }
 
@@ -273,7 +277,7 @@ local function buildStore(parent: Instance, info: Store, pickups: { Vector3 }, s
 	local mid = (x0 + x1) / 2
 	local width = x1 - x0
 	local color = info.Color
-	local wallColor = color:Lerp(WHITE, 0.78)
+	local wallColor = color:Lerp(WHITE, 0.6)
 
 	local function at(u: number, d: number, y: number): Vector3
 		return V(u, floorY + y, front + d * dir)
@@ -298,7 +302,7 @@ local function buildStore(parent: Instance, info: Store, pickups: { Vector3 }, s
 
 	-- Closed stores: a metal gate down across the front, nothing inside
 	if info.Closed then
-		box("Gate", x0 + 0.5, x1 - 0.5, 0.2, 1, 0, height, Color3.fromRGB(150, 152, 160), Enum.Material.CorrodedMetal)
+		box("Gate", x0 + 0.5, x1 - 0.5, 0.2, 1, 0, height, Color3.fromRGB(150, 152, 160), Enum.Material.Metal)
 		for y = 2, height - 2, 2.5 do
 			box("GateSlat", x0 + 0.5, x1 - 0.5, -0.1, 0.2, y, y + 0.4, Color3.fromRGB(110, 112, 120), Enum.Material.Metal)
 		end
@@ -318,6 +322,10 @@ local function buildStore(parent: Instance, info: Store, pickups: { Vector3 }, s
 		box("DoorFrame", door - 0.5, door, depth - 1.3, depth + 0.3, 0, 10.5, DARK, Enum.Material.Metal)
 		box("DoorFrame", door + 6, door + 6.5, depth - 1.3, depth + 0.3, 0, 10.5, DARK, Enum.Material.Metal)
 		box("DoorFrame", door - 0.5, door + 6.5, depth - 1.3, depth + 0.3, 10, 10.5, DARK, Enum.Material.Metal)
+		-- Plain gray concrete on the service hallway side
+		box("ServiceWall", x0, door, depth, depth + 0.15, 0, height, SERVICE_GRAY, Enum.Material.Concrete)
+		box("ServiceWall", door + 6, x1, depth, depth + 0.15, 0, height, SERVICE_GRAY, Enum.Material.Concrete)
+		box("ServiceWall", door, door + 6, depth, depth + 0.15, 10, height, SERVICE_GRAY, Enum.Material.Concrete)
 	end
 
 	-- Storefront: pillars, a big entrance, low walls under open display
@@ -343,7 +351,7 @@ local function buildStore(parent: Instance, info: Store, pickups: { Vector3 }, s
 	-- Floor, ceiling light, checkout counter
 	box("StoreFloor", x0 + 0.5, x1 - 0.5, 1, depth - 1, 0, 0.1, color:Lerp(WHITE, 0.88), Enum.Material.Fabric)
 	local lamp = box("CeilingLight", mid - 6, mid + 6, depth / 2 - 4, depth / 2 + 4, height - 0.4, height - 0.1, WHITE, Enum.Material.Neon, { CanCollide = false, CastShadow = false })
-	addLight(lamp, 38, 1.1)
+	addLight(lamp, 38, 0.75)
 	box("Counter", x0 + 3, x0 + 12, 5, 7.5, 0, 4, color:Lerp(DARK, 0.25))
 	box("CounterTop", x0 + 2.8, x0 + 12.2, 4.8, 7.7, 4, 4.3, WHITE, Enum.Material.Marble)
 	box("Register", x0 + 4, x0 + 5.5, 5.5, 6.8, 4.3, 5.5, DARK)
@@ -352,17 +360,41 @@ local function buildStore(parent: Instance, info: Store, pickups: { Vector3 }, s
 
 	-- What's inside. The first 10 studs past the front stay clear.
 	local inside0, inside1 = 11, depth - 5
-	local function shelf(u: number, d0: number, d1: number, tall: number, index: number)
-		box("Shelf", u - 1, u + 1, d0, d1, 0, tall, Color3.fromRGB(235, 232, 225))
-		for level = 1, 3 do
-			local y = level * tall / 4
-			box("Products", u - 1.35, u - 1, d0 + 0.5, d1 - 0.5, y - 0.7, y + 0.5, PRODUCTS[(index + level) % #PRODUCTS + 1])
-			box("Products", u + 1, u + 1.35, d0 + 0.5, d1 - 0.5, y - 0.7, y + 0.5, PRODUCTS[(index + level + 2) % #PRODUCTS + 1])
+	-- A row of boxed-up products on a shelf board (u0..u1 deep, d0..d1 long)
+	local function products(u0: number, u1: number, d0: number, d1: number, y: number, seed: number)
+		local count = math.max(1, math.floor((d1 - d0) / 6 + 0.5))
+		local step = (d1 - d0) / count
+		for k = 0, count - 1 do
+			local tall = PRODUCT_HEIGHTS[(seed + k) % #PRODUCT_HEIGHTS + 1]
+			local productColor = PRODUCTS[(seed * 5 + k * 2) % #PRODUCTS + 1]
+			box("Products", u0, u1, d0 + k * step + 0.15, d0 + (k + 1) * step - 0.15, y, y + tall, productColor)
 		end
 	end
+	-- Shelving you can see through between the products: a base, a middle
+	-- panel, three boards stocked on both sides, end panels in the store's color
+	local function shelf(u: number, d0: number, d1: number, tall: number, index: number)
+		box("ShelfBase", u - 1.2, u + 1.2, d0, d1, 0, 0.5, SHELF_BASE)
+		box("ShelfBack", u - 0.12, u + 0.12, d0, d1, 0.5, tall, SHELF_METAL, Enum.Material.Metal)
+		box("ShelfEnd", u - 1.3, u + 1.3, d0 - 0.3, d0, 0, tall + 0.4, color)
+		box("ShelfEnd", u - 1.3, u + 1.3, d1, d1 + 0.3, 0, tall + 0.4, color)
+		for level = 1, 3 do
+			local y = level * tall / 4
+			box("ShelfBoard", u - 1.2, u + 1.2, d0, d1, y - 0.15, y, SHELF_METAL, Enum.Material.Metal)
+			products(u - 1.05, u - 0.2, d0 + 0.2, d1 - 0.2, y, index * 7 + level)
+			products(u + 0.2, u + 1.05, d0 + 0.2, d1 - 0.2, y, index * 7 + level + 3)
+		end
+	end
+	-- The same against a side wall, stocked on the room side
 	local function wallShelf(side: number, tall: number)
-		local u = if side < 0 then x0 + 1.5 else x1 - 1.5
-		box("WallShelf", u - 1, u + 1, inside0, inside1, 0, tall, Color3.fromRGB(235, 232, 225))
+		local wall = if side < 0 then x0 + 0.5 else x1 - 0.5
+		local inward = -side
+		box("ShelfBase", wall, wall + inward * 2, inside0, inside1, 0, 0.5, SHELF_BASE)
+		box("ShelfBack", wall, wall + inward * 0.3, inside0, inside1, 0.5, tall, SHELF_METAL, Enum.Material.Metal)
+		for level = 1, 3 do
+			local y = level * tall / 4
+			box("ShelfBoard", wall, wall + inward * 2, inside0, inside1, y - 0.15, y, SHELF_METAL, Enum.Material.Metal)
+			products(wall + inward * 0.45, wall + inward * 1.85, inside0 + 0.2, inside1 - 0.2, y, level * 5 + side + 7)
+		end
 	end
 	local function rack(u: number, d: number, index: number)
 		box("RackPost", u - 3.2, u - 2.9, d - 0.15, d + 0.15, 0, 5.3, CHROME, Enum.Material.Metal)
@@ -619,7 +651,7 @@ function Mall.build(parent: Instance)
 		span(parent, "GlowStrip", V(VOID_X0, CEILING - 0.3, VOID_Z * side - 0.3), V(VOID_X1, CEILING, VOID_Z * side + 0.3), Color3.fromRGB(255, 240, 210), Enum.Material.Neon, { CanCollide = false, CastShadow = false })
 		for x = SHOPS_X0 + 20, SHOPS_X1 - 20, 40 do
 			local lamp = span(parent, "HallLight", V(x - 3, CEILING - 0.3, side * 11 - 1.5), V(x + 3, CEILING, side * 11 + 1.5), WHITE, Enum.Material.Neon, { CanCollide = false, CastShadow = false })
-			addLight(lamp, 30, 0.9)
+			addLight(lamp, 30, 0.65)
 		end
 	end
 	-- Kiosks, planters and benches to hide behind
@@ -659,10 +691,12 @@ function Mall.build(parent: Instance)
 	for _, side in { -1, 1 } do
 		local zIn, zOut = BACK_Z * side, HALF_Z * side
 		span(parent, "ServiceFloor", V(SHOPS_X0, FLOOR_Y, zIn), V(SHOPS_X1, FLOOR_Y + 0.08, zOut), CONCRETE, Enum.Material.Concrete)
+		span(parent, "ServiceWall", V(SHOPS_X0, FLOOR_Y, zOut - side * 0.15), V(SHOPS_X1, CEILING, zOut), SERVICE_GRAY, Enum.Material.Concrete)
 		local mid = (zIn + zOut) / 2
+		-- Dim, cold strip lights: it's a back corridor, not the shop floor
 		for x = SHOPS_X0 + 20, SHOPS_X1 - 10, 40 do
-			local strip = span(parent, "ServiceLight", V(x - 6, CEILING - 0.3, mid - 0.4), V(x + 6, CEILING, mid + 0.4), WHITE, Enum.Material.Neon, { CanCollide = false, CastShadow = false })
-			addLight(strip, 24, 0.7)
+			local strip = span(parent, "ServiceLight", V(x - 6, CEILING - 0.3, mid - 0.4), V(x + 6, CEILING, mid + 0.4), Color3.fromRGB(215, 230, 255), Enum.Material.Neon, { CanCollide = false, CastShadow = false })
+			addLight(strip, 24, 0.5, Color3.fromRGB(200, 220, 255))
 		end
 		-- Crates and dumpsters along the outer wall
 		local outer = zOut - side * 4.5

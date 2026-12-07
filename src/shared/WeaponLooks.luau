@@ -63,6 +63,8 @@ local PISTOL_SUPPORT = V(0.05, -0.2, 0.05)
 WeaponLooks.Models = {
 	---------------------------------------------------------------- Primary
 	["Cheeseburger"] = {
+		-- Turned in a little and held low, so the pickle barrel shows past the bun
+		Hold = CFrame.new(1.1, -1.35, -1.8) * CFrame.Angles(0, math.rad(20), 0) * CFrame.Angles(math.rad(5), 0, 0),
 		Muzzle = V(0, 0.86, -2.5),
 		Support = V(0, 0.55, -1.6),
 		Parts = {

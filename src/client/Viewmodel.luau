@@ -32,10 +32,11 @@ local Viewmodel = {}
 -- size on screen, but pokes through walls much less.
 local SCALE = 0.6
 -- How big each kind of weapon looks in your hands (on top of SCALE)
-local VIEW_SIZE = { Primary = 0.65, Secondary = 0.78, Melee = 0.72, Throwable = 0.5 }
-local ARM_SIZE = 0.7 -- hands and sleeves
-local AIM_GAP = 0.12 -- while aiming, the weapon's top sits this far under the crosshair (share of half the screen)
-local SLEEVE = Color3.fromRGB(248, 248, 244) -- chef jacket sleeves
+local VIEW_SIZE = { Primary = 0.6, Secondary = 0.72, Melee = 0.66, Throwable = 0.46 }
+local ARM_SIZE = 0.9 -- hands and sleeves
+local AIM_GAP = 0.28 -- while aiming, the weapon's top sits this far under the crosshair (share of half the screen)
+local AIM_SIZE = 1.1 -- while aiming, how much bigger the weapon looks than at the hip
+local SLEEVE = Color3.fromRGB(52, 54, 66) -- dark chef jacket sleeves (white ones glare in bright light)
 local CUFF = Color3.fromRGB(225, 60, 50)
 
 local player = Players.LocalPlayer
@@ -77,17 +78,26 @@ local function newPart(size: Vector3, color: Color3, parent: Instance): Part
 	return part
 end
 
--- Arms: a sleeve, a cuff and a hand on each side. The sleeve stretches from
--- the hand back to a "shoulder" point just off the bottom of the screen.
+-- Arms: a round sleeve, a cuff and a hand on each side. The sleeve
+-- stretches from the hand back to a "shoulder" point just off the bottom of
+-- the screen. (Sleeves and cuffs are cylinders, which run along their X.)
 type Arm = { Sleeve: Part, Cuff: Part, Hand: Part, Shoulder: Vector3 }
+local SLEEVE_WIDTH = 0.52
+local CUFF_WIDTH = 0.58
 local function newArm(shoulder: Vector3): Arm
+	local sleeve = newPart(Vector3.new(1.8, SLEEVE_WIDTH, SLEEVE_WIDTH), SLEEVE, rig)
+	sleeve.Shape = Enum.PartType.Cylinder
+	sleeve.Material = Enum.Material.Fabric
+	local cuff = newPart(Vector3.new(0.2, CUFF_WIDTH, CUFF_WIDTH), CUFF, rig)
+	cuff.Shape = Enum.PartType.Cylinder
 	return {
-		Sleeve = newPart(Vector3.new(0.5, 0.5, 1.8), SLEEVE, rig),
-		Cuff = newPart(Vector3.new(0.55, 0.55, 0.2), CUFF, rig),
+		Sleeve = sleeve,
+		Cuff = cuff,
 		Hand = newPart(Vector3.new(0.44, 0.5, 0.5), Color3.fromRGB(255, 205, 160), rig),
 		Shoulder = shoulder * SCALE, -- camera space
 	}
 end
+local ALONG = CFrame.Angles(0, math.rad(90), 0) -- turns a cylinder's X to point where a CFrame looks
 local rightArm = newArm(Vector3.new(1.5, -1.5, 0.4))
 local leftArm = newArm(Vector3.new(-1.0, -1.4, 0.5))
 local armScale = SCALE
@@ -104,8 +114,8 @@ local function sizeArms()
 	armScale = SCALE * ARM_SIZE * (tuning())
 	for _, arm in { rightArm, leftArm } do
 		arm.Hand.Size = Vector3.new(0.44, 0.5, 0.5) * armScale
-		arm.Cuff.Size = Vector3.new(0.55, 0.55, 0.2) * armScale
-		arm.Sleeve.Size = Vector3.new(0.5 * armScale, 0.5 * armScale, arm.Sleeve.Size.Z)
+		arm.Cuff.Size = Vector3.new(0.2, CUFF_WIDTH, CUFF_WIDTH) * armScale
+		arm.Sleeve.Size = Vector3.new(arm.Sleeve.Size.X, SLEEVE_WIDTH * armScale, SLEEVE_WIDTH * armScale)
 	end
 end
 sizeArms()
@@ -291,7 +301,7 @@ function Viewmodel.setTool(tool: Tool?)
 			end
 		end
 		local zoom = math.tan(math.rad(GameConfig.FieldOfView / 2)) / math.tan(math.rad(stats.AimFov / 2))
-		local depth = -hold.Position.Z * math.clamp(zoom, 1, 1.8) / 1.25
+		local depth = -hold.Position.Z * math.clamp(zoom, 1, 1.8) / AIM_SIZE
 		local gap = AIM_GAP * math.tan(math.rad(stats.AimFov / 2)) * (depth - topZ)
 		aimHold = CFrame.new(-(if muzzle then muzzle.X else 0), -top - gap, -depth)
 		aimReach = depth + (if muzzle then -muzzle.Z else 1.2 * size)
@@ -501,15 +511,15 @@ local function placeArm(arm: Arm, handCF: CFrame, cameraCF: CFrame, parts: { Bas
 	local wrist = handCF.Position + direction * (0.25 * armScale)
 	local sleeveLength = math.max(length - 0.25 * armScale, 0.2)
 	local sleeveCenter = wrist + direction * (sleeveLength / 2)
-	if math.abs(arm.Sleeve.Size.Z - sleeveLength) > 0.01 then
-		arm.Sleeve.Size = Vector3.new(0.5 * armScale, 0.5 * armScale, sleeveLength)
+	if math.abs(arm.Sleeve.Size.X - sleeveLength) > 0.01 then
+		arm.Sleeve.Size = Vector3.new(sleeveLength, SLEEVE_WIDTH * armScale, SLEEVE_WIDTH * armScale)
 	end
 	table.insert(parts, arm.Hand)
 	table.insert(cframes, handCF)
 	table.insert(parts, arm.Cuff)
-	table.insert(cframes, CFrame.lookAt(wrist, wrist + direction))
+	table.insert(cframes, CFrame.lookAt(wrist, wrist + direction) * ALONG)
 	table.insert(parts, arm.Sleeve)
-	table.insert(cframes, CFrame.lookAt(sleeveCenter, sleeveCenter + direction))
+	table.insert(cframes, CFrame.lookAt(sleeveCenter, sleeveCenter + direction) * ALONG)
 end
 
 local function setArmVisible(arm: Arm, visible: boolean)

@@ -899,9 +899,11 @@ local function updateBoard()
 		LayoutOrder = 0,
 		Parent = board,
 	})
+	-- The top 5, and you if you're further down (a long list would cover
+	-- the weapon name on small screens)
 	for i, entry in HttpService:JSONDecode(raw) do
-		if i > 8 then
-			break
+		if i > 5 and entry.Name ~= player.Name then
+			continue
 		end
 		label({
 			Size = UDim2.new(1, 0, 0, 20),

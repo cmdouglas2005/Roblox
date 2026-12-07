@@ -90,8 +90,8 @@ traps and shots don't hurt you in team modes. Your own grenades still do half
 damage to you if you stand too close.
 
 **How it looks and feels:** bright, colorful lighting with glowing tracers,
-cartoon outlines around every fighter, and your own arms (in chef sleeves)
-holding the food in first person. Weapons sway when you turn, bob when you
+cartoon outlines around every fighter, and your own arms (in dark chef
+sleeves) holding the food in first person. Weapons sway when you turn, bob when you
 run, kick when you fire, tip down when you reload, and tilt when you slide.
 Hits show a hit marker and a damage number (gold for headshots, red for the
 kill), the kill feed shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
@@ -107,8 +107,8 @@ they wear in `src/server/BotOutfits.luau`.
 
 **Matches:** between matches you wait in the lobby, where a menu pops up to
 vote for the map and game mode. Matches are 2.5 minutes of free-for-all, and
-the first to 15 kills wins early. The scoreboard on the right shows everyone's
-kills, bots included.
+the first to 15 kills wins early. The scoreboard on the right shows the top 5
+(and you, if you're further down), bots included.
 
 **Saving:** coins and weapons save between visits once the game is published
 and **Game Settings > Security > Enable Studio Access to API Services** is on.
@@ -126,7 +126,9 @@ All the numbers are in plain files you can edit:
 - `src/server/BotOutfits.luau`: the catalog clothes, hair and hats bots wear.
 - `src/shared/Stances.luau`: how low you go when crouching, sliding and lying down.
 - `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
-- `src/server/Graphics.luau`: lighting, haze, glow and colors.
+- `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
+  extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
+  comes with, because two of each washes the picture out.
 - `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), movement and weapons.
 
 While `rojo serve` is running (see below), saving a file updates Studio right away.

@@ -43,6 +43,14 @@ function Graphics.setup()
 		(Lighting :: any).Technology = Enum.Technology.Future
 	end)
 
+	-- A new place comes with Studio's own Atmosphere, Bloom, SunRays and
+	-- DepthOfField. On top of ours they wash the picture out, so only ours stay.
+	for _, child in Lighting:GetChildren() do
+		if (child:IsA("PostEffect") or child:IsA("Atmosphere")) and string.sub(child.Name, 1, 9) ~= "FoodFight" then
+			child:Destroy()
+		end
+	end
+
 	-- Light haze so far things fade a little, without hiding enemies
 	local atmosphere = ensure("Atmosphere", "FoodFightAtmosphere") :: Atmosphere
 	atmosphere.Density = 0.18
