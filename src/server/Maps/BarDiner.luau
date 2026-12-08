@@ -47,11 +47,11 @@ local DINER_X = -45 -- diner is west of this, pool hall east of -DINER_X
 local BRIDGE_Z0, BRIDGE_Z1 = 34, 42 -- the two bridges: Z 34..42 and -42..-34
 
 -- Colors
-local BRICK = Color3.fromRGB(150, 78, 58)
-local WAINSCOT = Color3.fromRGB(70, 45, 32)
-local WOOD = Color3.fromRGB(160, 105, 62)
-local DARK_WOOD = Color3.fromRGB(95, 60, 38)
-local PLANK = Color3.fromRGB(176, 124, 78)
+local BRICK = Color3.fromRGB(58, 68, 100) -- navy walls, like the reference game
+local WAINSCOT = Color3.fromRGB(38, 42, 60)
+local WOOD = Color3.fromRGB(250, 190, 55) -- stairs: bright yellow like the reference cover blocks
+local DARK_WOOD = Color3.fromRGB(42, 48, 72) -- dark navy structure (columns, railings, counters)
+local PLANK = Color3.fromRGB(192, 197, 210) -- light grey floors and balconies
 local CREAM = Color3.fromRGB(245, 238, 222)
 local TILE_DARK = Color3.fromRGB(35, 35, 40)
 local CHROME = Color3.fromRGB(210, 215, 222)
@@ -63,7 +63,7 @@ local NEON_PINK = Color3.fromRGB(255, 80, 170)
 local NEON_BLUE = Color3.fromRGB(60, 200, 255)
 local NEON_ORANGE = Color3.fromRGB(255, 160, 40)
 local GLASS = Color3.fromRGB(190, 225, 240)
-local CRATE = Color3.fromRGB(185, 140, 85)
+local CRATE = Color3.fromRGB(248, 182, 50)
 local SYRUPS = {
 	Color3.fromRGB(230, 50, 60), -- cherry
 	Color3.fromRGB(250, 170, 40), -- orange
@@ -77,11 +77,10 @@ local SYRUPS = {
 local BarDiner = {
 	Name = "Bar & Diner",
 	Description = "Huge 2-floor diner: soda bar, pool hall, kitchen, balconies",
+	Image = "rbxassetid://131726406862154", -- vote menu picture (a screenshot of the map)
 	Fighters = 16, -- bots fill the match up to this many (the map fits ~25 players)
 	Lighting = {
-		ClockTime = 18.1, -- golden evening light through the glass roof
-		Ambient = Color3.fromRGB(125, 110, 105), -- brighter indoors
-		ExposureCompensation = 0.1,
+		Ambient = Color3.fromRGB(165, 168, 184), -- a bit brighter under the balconies
 	},
 }
 
@@ -110,7 +109,7 @@ local function addLight(part: BasePart, range: number, brightness: number, color
 	local light = Instance.new("PointLight")
 	light.Range = range
 	light.Brightness = brightness
-	light.Color = color or Color3.fromRGB(255, 225, 180)
+	light.Color = color or Color3.fromRGB(255, 248, 238)
 	light.Shadows = false
 	light.Parent = part
 end
@@ -329,7 +328,7 @@ function BarDiner.build(parent: Instance)
 				CanCollide = false,
 				CastShadow = false,
 			})
-			addLight(shade, 50, 1.3)
+			addLight(shade, 50, 0.5)
 		end
 	end
 
@@ -395,13 +394,13 @@ function BarDiner.build(parent: Instance)
 	for x = -115, 115, 23 do
 		for _, z in { -85, 85 } do
 			local light = span(lights, "CeilingLight", V(x - 1.5, CEILING - 0.3, z - 1.5), V(x + 1.5, CEILING, z + 1.5), Color3.fromRGB(255, 225, 170), Enum.Material.Neon, { CanCollide = false, CastShadow = false })
-			addLight(light, 30, 1)
+			addLight(light, 30, 0.5)
 		end
 	end
 	for z = -46, 46, 23 do
 		for _, x in { -115, 115 } do
 			local light = span(lights, "CeilingLight", V(x - 1.5, CEILING - 0.3, z - 1.5), V(x + 1.5, CEILING, z + 1.5), Color3.fromRGB(255, 225, 170), Enum.Material.Neon, { CanCollide = false, CastShadow = false })
-			addLight(light, 30, 1)
+			addLight(light, 30, 0.5)
 		end
 	end
 

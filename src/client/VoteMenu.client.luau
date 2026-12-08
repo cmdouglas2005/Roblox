@@ -1,4 +1,6 @@
 -- VoteMenu: the pop-up menu in the lobby where you vote for the next map.
+-- Each lobby offers 3 random maps (picked by RoundService), each shown as a
+-- card with a screenshot of the map (the map module's Image).
 -- Everyone gets one vote; clicking another map moves it. The game mode is
 -- picked at random each match (see GameConfig.Modes).
 -- It opens by itself between matches. Keeping it open means you're ready:
@@ -27,7 +29,7 @@ gui.DisplayOrder = 5
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local panel = UiKit.frame({
-	Size = UDim2.fromOffset(700, 214),
+	Size = UDim2.fromOffset(780, 322),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -30),
 	BackgroundTransparency = 0.08,
@@ -72,7 +74,7 @@ for _, mode in GameConfig.Modes do
 end
 UiKit.text({
 	Size = UDim2.new(1, -20, 0, 20),
-	Position = UDim2.fromOffset(10, 154),
+	Position = UDim2.fromOffset(10, 262),
 	TextSize = 16,
 	TextColor3 = UiKit.Accent,
 	Text = "Mode: random each match (" .. table.concat(modeNames, " or ") .. ")",
@@ -101,7 +103,7 @@ local openButton = UiKit.button({
 })
 
 local mapRow = UiKit.frame({
-	Size = UDim2.new(1, -28, 0, 96),
+	Size = UDim2.new(1, -28, 0, 200),
 	Position = UDim2.fromOffset(14, 52),
 	BackgroundTransparency = 1,
 	Parent = panel,
@@ -122,40 +124,80 @@ local function refreshSelection()
 	end
 end
 
+-- One card per map: a screenshot of the map, its name on a dark strip along
+-- the bottom, and the vote count in the top-right corner
+local CARD_HEIGHT = 200
 local function makeCard(option, count: number)
 	local width = math.floor((mapRow.AbsoluteSize.X - 10 * (count - 1)) / math.max(count, 1))
-	width = math.clamp(width, 140, 300)
+	width = math.clamp(width, 140, 320)
 	local button = UiKit.button({
-		Size = UDim2.fromOffset(width, 96),
+		Size = UDim2.fromOffset(width, CARD_HEIGHT),
 		BackgroundColor3 = UiKit.Card,
 		Text = "",
 		Parent = mapRow,
 	})
+	button.Name = option.Name -- each card named after its map
+	button.ClipsDescendants = true
 	local stroke = UiKit.stroke(button, Color3.fromRGB(80, 70, 90), 2)
+
+	-- The map's picture fills the card (cropped to fit)
+	local picture = Instance.new("ImageLabel")
+	picture.Name = "Picture"
+	picture.Size = UDim2.fromScale(1, 1)
+	picture.BackgroundTransparency = 1
+	picture.BorderSizePixel = 0
+	picture.ScaleType = Enum.ScaleType.Crop
+	picture.Image = option.Image or ""
+	picture.Parent = button
+	UiKit.corner(picture, 10)
+
+	-- Dark strip with the name and description
+	local strip = UiKit.frame({
+		Size = UDim2.new(1, 0, 0, 62),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.fromRGB(14, 16, 28),
+		BackgroundTransparency = 0.15,
+		Parent = button,
+	})
+	UiKit.corner(strip, 10)
 	UiKit.text({
-		Size = UDim2.new(1, -12, 0, 30),
-		Position = UDim2.fromOffset(6, 6),
-		TextSize = 22,
-		Text = option.Name,
+		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.fromOffset(8, 4),
+		TextSize = 24,
 		TextScaled = true,
-		Parent = button,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = string.upper(option.Name),
+		Parent = strip,
 	})
 	UiKit.text({
-		Size = UDim2.new(1, -12, 0, 32),
-		Position = UDim2.fromOffset(6, 36),
-		TextSize = 14,
+		Size = UDim2.new(1, -16, 0, 26),
+		Position = UDim2.fromOffset(8, 32),
+		TextSize = 13,
 		TextWrapped = true,
-		TextTransparency = 0.25,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextTransparency = 0.2,
 		Text = option.Description,
+		Parent = strip,
+	})
+
+	-- Vote count pill
+	local pill = UiKit.frame({
+		Size = UDim2.fromOffset(84, 28),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -8, 0, 8),
+		BackgroundColor3 = Color3.fromRGB(14, 16, 28),
+		BackgroundTransparency = 0.1,
 		Parent = button,
 	})
+	UiKit.corner(pill, 14)
 	local votes = UiKit.text({
-		Size = UDim2.new(1, -12, 0, 22),
-		Position = UDim2.fromOffset(6, 70),
+		Size = UDim2.fromScale(1, 1),
 		TextSize = 16,
 		TextColor3 = UiKit.Accent,
 		Text = "0 votes",
-		Parent = button,
+		Parent = pill,
 	})
 	button.MouseButton1Click:Connect(function()
 		myVote = option.Name

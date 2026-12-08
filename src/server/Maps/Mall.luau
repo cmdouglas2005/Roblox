@@ -49,7 +49,10 @@ local COURT_X0, COURT_X1, COURT_Z = 94, 156, 53 -- the food court's open middle
 -- Colors
 local WHITE = Color3.fromRGB(250, 250, 248)
 local CREAM = Color3.fromRGB(244, 236, 222)
-local FLOOR = Color3.fromRGB(232, 226, 214)
+local FLOOR = Color3.fromRGB(192, 197, 210) -- light grey (reference-game palette)
+local NAVY = Color3.fromRGB(58, 68, 100)
+local NAVY_DARK = Color3.fromRGB(42, 48, 72)
+local YELLOW = Color3.fromRGB(250, 190, 55)
 local DARK = Color3.fromRGB(45, 45, 52)
 local CHROME = Color3.fromRGB(205, 210, 218)
 local GLASS = Color3.fromRGB(190, 225, 240)
@@ -72,10 +75,11 @@ local PRODUCTS = {
 local Mall = {
 	Name = "Mall",
 	Description = "Huge two-floor mall: stores, escalators, back halls",
+	Image = "rbxassetid://134407373160751", -- vote menu picture (a screenshot of the map)
 	Fighters = 10, -- bots fill the match up to this many (it's a big map)
 	Lighting = {
 		ClockTime = 12.5,
-		Ambient = Color3.fromRGB(118, 114, 126), -- a little brighter indoors
+		Ambient = Color3.fromRGB(155, 160, 178), -- a little brighter indoors
 		ExposureCompensation = -0.15,
 	},
 }
@@ -158,7 +162,7 @@ local function railZ(parent: Instance, z0: number, z1: number, x: number, y: num
 end
 
 local function column(parent: Instance, x: number, z: number, y0: number, y1: number)
-	span(parent, "Column", V(x - 1, y0, z - 1), V(x + 1, y1, z + 1), WHITE, Enum.Material.Concrete)
+	span(parent, "Column", V(x - 1, y0, z - 1), V(x + 1, y1, z + 1), NAVY_DARK, Enum.Material.Concrete)
 end
 
 -- Escalator (or stairs): a slope from x0 on the lower floor up to x1 on the
@@ -173,7 +177,7 @@ local function escalator(parent: Instance, x0: number, x1: number, z0: number, z
 		parent,
 		V(width, rise, length),
 		facing,
-		if stairs then Color3.fromRGB(200, 190, 175) else Color3.fromRGB(95, 95, 105),
+		if stairs then YELLOW else Color3.fromRGB(95, 95, 105),
 		if stairs then Enum.Material.Concrete else Enum.Material.DiamondPlate
 	)
 	local slope = math.atan2(rise, length)
@@ -203,7 +207,7 @@ local function escalator(parent: Instance, x0: number, x1: number, z0: number, z
 end
 
 local function planter(parent: Instance, x: number, z: number, y: number, size: number)
-	span(parent, "Planter", V(x - size / 2, y, z - size / 2), V(x + size / 2, y + 2.5, z + size / 2), Color3.fromRGB(185, 170, 150), Enum.Material.Brick)
+	span(parent, "Planter", V(x - size / 2, y, z - size / 2), V(x + size / 2, y + 2.5, z + size / 2), NAVY, Enum.Material.Brick)
 	span(parent, "Soil", V(x - size / 2 + 0.4, y + 2.5, z - size / 2 + 0.4), V(x + size / 2 - 0.4, y + 2.6, z + size / 2 - 0.4), Color3.fromRGB(90, 65, 45), Enum.Material.Ground)
 	span(parent, "Trunk", V(x - 0.4, y + 2.5, z - 0.4), V(x + 0.4, y + 8, z + 0.4), Color3.fromRGB(110, 80, 50), Enum.Material.Wood)
 	MapKit.part(parent, {
@@ -239,7 +243,7 @@ local function kiosk(parent: Instance, x: number, z: number, name: string, color
 end
 
 local function crates(parent: Instance, x: number, z: number, y: number, high: boolean)
-	local crate = Color3.fromRGB(190, 150, 100)
+	local crate = YELLOW
 	span(parent, "Crate", V(x - 2, y, z - 2), V(x + 2, y + 4, z + 2), crate, Enum.Material.WoodPlanks)
 	span(parent, "Crate", V(x + 2.2, y, z - 1.5), V(x + 5.2, y + 3, z + 1.5), crate:Lerp(DARK, 0.15), Enum.Material.WoodPlanks)
 	if high then
@@ -576,8 +580,8 @@ function Mall.build(parent: Instance)
 		Material = Enum.Material.Marble,
 	})
 	-- A darker stripe down the main hall
-	span(parent, "HallStripe", V(-HALF_X, FLOOR_Y, -4.5), V(SHOPS_X1, FLOOR_Y + 0.05, 4.5), Color3.fromRGB(205, 195, 180), Enum.Material.Marble)
-	MapKit.walls(parent, HALF_X, HALF_Z, ROOF_Y - FLOOR_Y + 2, Color3.fromRGB(232, 224, 210))
+	span(parent, "HallStripe", V(-HALF_X, FLOOR_Y, -4.5), V(SHOPS_X1, FLOOR_Y + 0.05, 4.5), Color3.fromRGB(165, 172, 190), Enum.Material.Marble)
+	MapKit.walls(parent, HALF_X, HALF_Z, ROOF_Y - FLOOR_Y + 2, NAVY)
 
 	-- Roof: solid over the stores, glass over the main hall, the entrance
 	-- hall and the food court, so daylight comes in
@@ -604,7 +608,7 @@ function Mall.build(parent: Instance)
 	end
 
 	------------------------------------------------ Upper floor
-	local slabColor = Color3.fromRGB(236, 230, 220)
+	local slabColor = Color3.fromRGB(200, 205, 216)
 	local function slab(x0: number, z0: number, x1: number, z1: number)
 		span(parent, "UpperFloor", V(x0, CEILING, z0), V(x1, UP_Y, z1), slabColor, Enum.Material.Marble)
 	end
@@ -769,7 +773,7 @@ function Mall.build(parent: Instance)
 	table.insert(spawns, V(70, UP_Y, -11))
 
 	------------------------------------------------ Food court (east end)
-	span(parent, "CourtFloor", V(SHOPS_X1, FLOOR_Y, -HALF_Z), V(HALF_X, FLOOR_Y + 0.05, HALF_Z), Color3.fromRGB(240, 228, 200), Enum.Material.Slate)
+	span(parent, "CourtFloor", V(SHOPS_X1, FLOOR_Y, -HALF_Z), V(HALF_X, FLOOR_Y + 0.05, HALF_Z), Color3.fromRGB(205, 210, 222), Enum.Material.Slate)
 	MapKit.foodStall(parent, CFrame.lookAt(V(110, FLOOR_Y, 60), V(110, FLOOR_Y, 0)), "Slice Station", Color3.fromRGB(220, 60, 50))
 	MapKit.foodStall(parent, CFrame.lookAt(V(142, FLOOR_Y, 60), V(142, FLOOR_Y, 0)), "Burger Bunker", Color3.fromRGB(150, 90, 50))
 	MapKit.foodStall(parent, CFrame.lookAt(V(110, FLOOR_Y, -60), V(110, FLOOR_Y, 0)), "Taco Tornado", Color3.fromRGB(240, 160, 30))

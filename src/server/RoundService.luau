@@ -585,18 +585,43 @@ end
 
 ---------------------------------------------------------------- Voting
 
+-- Each lobby offers only a few maps, picked at random (not all of them).
+-- The map just played is left out when there are enough others.
+local VOTE_CHOICES = 3
+local voteChoices = {}
+
 local function publishVoteOptions()
 	local options = { Maps = {} }
-	for _, map in Maps do
-		table.insert(options.Maps, { Name = map.Name, Description = map.Description or "" })
+	for _, map in voteChoices do
+		table.insert(options.Maps, { Name = map.Name, Description = map.Description or "", Image = map.Image })
 	end
 	ReplicatedStorage:SetAttribute("VoteOptions", HttpService:JSONEncode(options))
+end
+
+local function rollVoteChoices(lastPlayed: string?)
+	local pool, fallback = {}, {}
+	for _, map in Maps do
+		table.insert(if map.Name == lastPlayed then fallback else pool, map)
+	end
+	-- Shuffle, then take the first few (the last-played map only if short)
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	for _, map in fallback do
+		table.insert(pool, map)
+	end
+	table.clear(voteChoices)
+	for i = 1, math.min(VOTE_CHOICES, #pool) do
+		table.insert(voteChoices, pool[i])
+	end
+	publishVoteOptions()
 end
 
 -- Everyone has one vote: voting again moves it
 local function countVotes(): { [string]: number }
 	local mapCounts = {}
-	for _, map in Maps do
+	for _, map in voteChoices do
 		mapCounts[map.Name] = 0
 	end
 	for player, vote in votes do
@@ -681,6 +706,7 @@ local function runRound()
 	-- Lobby: vote for the next map. If nobody is ready (everyone closed the
 	-- vote menu) when time runs out, wait for someone, then start soon after.
 	table.clear(votes)
+	rollVoteChoices(lastMapName) -- 3 new random maps to vote on
 	table.clear(notReady) -- the vote menu opens for everyone again
 	Graphics.applyLighting(nil)
 	ReplicatedStorage:SetAttribute("ModeName", "Random")
@@ -788,7 +814,7 @@ function RoundService.init(remoteFolder: Folder, botService)
 	Players.RespawnTime = GameConfig.RespawnTime
 
 	Lobby.build()
-	publishVoteOptions()
+	rollVoteChoices(nil)
 
 	remotes.CastVote.OnServerEvent:Connect(function(player: Player, kind: any, name: any)
 		if typeof(kind) ~= "string" or typeof(name) ~= "string" then

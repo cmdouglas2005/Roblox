@@ -11,6 +11,7 @@ local WALL_HEIGHT = 30
 local FoodCourt = {
 	Name = "Food Court",
 	Description = "Big and open, lots of tables",
+	Image = "rbxassetid://90011914948454", -- vote menu picture (a screenshot of the map)
 }
 
 function FoodCourt.build(parent: Instance)

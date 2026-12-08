@@ -20,12 +20,13 @@ local player = Players.LocalPlayer
 
 local SHOWN = 10
 local SHOWN_SMALL = 3 -- on phones, until you tap to see all 10
-local SLOT = Vector2.new(64, 82)
-local FACE = 56
+local SLOT = Vector2.new(52, 76)
+local FACE = 44
 local GAP = 6
-local TOP = 54 -- just under the match timer
+local TOP = 64 -- just under the team scores and timer
 local CARD = Color3.fromRGB(28, 26, 34)
-local PLAIN_EDGE = Color3.fromRGB(70, 64, 80)
+local PLAIN_EDGE = Color3.fromRGB(235, 240, 250)
+local FACE_BACK = Color3.fromRGB(205, 214, 232)
 local YOU = Color3.fromRGB(255, 215, 90)
 local MEDALS = { Color3.fromRGB(255, 200, 60), Color3.fromRGB(205, 215, 228), Color3.fromRGB(215, 140, 80) }
 
@@ -93,29 +94,30 @@ type Slot = {
 local slots: { Slot } = {}
 
 local function makeSlot(order: number): Slot
+	-- Rivals style: a round face with a colored ring, its place ("#1")
+	-- above it and its kills below, straight on the game (no card)
 	local frame = UiKit.frame({
 		Size = UDim2.fromOffset(SLOT.X, SLOT.Y),
 		BackgroundColor3 = CARD,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		Visible = false,
 		Parent = bar,
 	})
-	UiKit.corner(frame, 10)
-	local stroke = UiKit.stroke(frame, PLAIN_EDGE, 2)
 
 	local faceBack = UiKit.frame({
 		Size = UDim2.fromOffset(FACE, FACE),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
-		BackgroundColor3 = Color3.fromRGB(60, 56, 72),
+		Position = UDim2.new(0.5, 0, 0, 14),
+		BackgroundColor3 = FACE_BACK,
 		Parent = frame,
 	})
-	UiKit.corner(faceBack, 8)
+	UiKit.corner(faceBack, FACE / 2)
+	local stroke = UiKit.stroke(faceBack, PLAIN_EDGE, 2.5)
 	local letter = UiKit.text({
 		Size = UDim2.fromScale(1, 1),
-		TextSize = 30,
-		TextTransparency = 0.3,
+		TextSize = 24,
+		TextColor3 = Color3.fromRGB(70, 80, 110),
 		Text = "",
 		Parent = faceBack,
 	})
@@ -124,6 +126,7 @@ local function makeSlot(order: number): Slot
 	photo.BackgroundTransparency = 1
 	photo.ScaleType = Enum.ScaleType.Fit
 	photo.Parent = faceBack
+	UiKit.corner(photo, FACE / 2)
 	local view = Instance.new("ViewportFrame")
 	view.Size = UDim2.fromScale(1, 1)
 	view.BackgroundTransparency = 1
@@ -131,30 +134,31 @@ local function makeSlot(order: number): Slot
 	view.LightColor = Color3.new(1, 1, 1)
 	view.LightDirection = Vector3.new(-0.35, -0.6, 1) -- lights the face from the front
 	view.Parent = faceBack
+	UiKit.corner(view, FACE / 2)
 
 	local kills = UiKit.text({
-		Size = UDim2.new(1, 0, 0, 20),
+		Size = UDim2.new(1, 0, 0, 18),
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -1),
-		TextSize = 20,
+		Position = UDim2.new(0, 0, 1, 0),
+		TextSize = 17,
+		TextStrokeTransparency = 0.35,
 		Text = "",
 		Parent = frame,
 	})
 
-	-- Rank in a little circle on the top-left corner
+	-- Place ("#1") above the face's top-left
 	local badge = UiKit.frame({
-		Size = UDim2.fromOffset(22, 22),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(4, 4),
-		BackgroundColor3 = PLAIN_EDGE,
+		Size = UDim2.fromOffset(SLOT.X, 16),
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1,
 		ZIndex = 3,
 		Parent = frame,
 	})
-	UiKit.corner(badge, 11)
-	UiKit.stroke(badge, Color3.new(0, 0, 0), 1.5)
 	local rank = UiKit.text({
 		Size = UDim2.fromScale(1, 1),
 		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextStrokeTransparency = 0.35,
 		ZIndex = 3,
 		Text = "",
 		Parent = badge,
@@ -240,14 +244,13 @@ local function fill(slot: Slot, entry: Entry, place: number)
 	local isMe = entry.Name == player.Name
 	local teamColor = if entry.Team then TEAM_COLORS[entry.Team] else nil
 	slot.Stroke.Color = if isMe then YOU else teamColor or PLAIN_EDGE
-	slot.Stroke.Thickness = if isMe then 3 else 2
+	slot.Stroke.Thickness = if isMe then 3 else 2.5
 	slot.Kills.Text = tostring(entry.Kills)
 	slot.Kills.TextColor3 = if isMe then YOU else Color3.new(1, 1, 1)
-	slot.Rank.Text = tostring(place)
-	slot.Rank.TextSize = if place >= 100 then 11 elseif place >= 10 then 13 else 15
+	slot.Rank.Text = "#" .. place
+	slot.Rank.TextSize = if place >= 100 then 11 elseif place >= 10 then 13 else 14
 	local medal = MEDALS[place]
-	slot.Badge.BackgroundColor3 = medal or (if isMe then YOU else PLAIN_EDGE)
-	slot.Rank.TextColor3 = if medal or isMe then Color3.fromRGB(40, 30, 20) else Color3.new(1, 1, 1)
+	slot.Rank.TextColor3 = medal or (if isMe then YOU else Color3.new(1, 1, 1))
 end
 
 refresh = function()

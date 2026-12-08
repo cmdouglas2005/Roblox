@@ -904,6 +904,78 @@ function WeaponLooks.get(weaponName: string, fallbackLook: any?)
 	return customLook(weaponName) or WeaponLooks.Models[weaponName] or (fallbackLook and fallbackSpec(fallbackLook)) or nil
 end
 
+---------------------------------------------------------------- Shine
+
+-- The reference game's weapons are glossy plastic: every weapon is drawn
+-- smooth and a little shiny (Neon and Glass parts keep their own look).
+local GLOSS = 0.06 -- Reflectance: just enough to catch the sky and lights
+local KEEP_MATERIAL = {
+	[Enum.Material.Neon] = true,
+	[Enum.Material.Glass] = true,
+	[Enum.Material.ForceField] = true,
+}
+
+local function shine(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and not KEEP_MATERIAL[part.Material] then
+			part.Material = Enum.Material.SmoothPlastic
+			if part.Transparency < 0.3 then
+				part.Reflectance = math.max(part.Reflectance, GLOSS)
+			end
+		end
+	end
+end
+
+-- Twinkling star sparkles around a weapon, more for rarer weapons (like
+-- the reference game's skins). Commons have none. "scale" is how big the
+-- weapon is drawn (1 = real size; first person draws it smaller).
+WeaponLooks.SparkleTexture = "rbxassetid://71127116854065"
+WeaponLooks.SparkleRate = { 0, 1.5, 3, 5, 7, 10 } -- per rarity, Common .. Mythic
+
+function WeaponLooks.addSparkles(model: Instance, rarity: number, rarityColor: Color3?, scale: number?): ParticleEmitter?
+	local rate = WeaponLooks.SparkleRate[math.clamp(math.floor(rarity), 1, #WeaponLooks.SparkleRate)]
+	if rate <= 0 then
+		return nil
+	end
+	-- Sparkle around the biggest piece (usually the body of the weapon)
+	local biggest: BasePart? = nil
+	local volume = 0
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local v = part.Size.X * part.Size.Y * part.Size.Z
+			if v > volume then
+				biggest, volume = part, v
+			end
+		end
+	end
+	if not biggest then
+		return nil
+	end
+	local size = 0.45 * (scale or 1)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Sparkles"
+	emitter.Texture = WeaponLooks.SparkleTexture
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(0.45, 0.8)
+	emitter.Speed = NumberRange.new(0)
+	emitter.Rotation = NumberRange.new(0, 45)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.35, size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1):Lerp(rarityColor or Color3.new(1, 1, 1), 0.3))
+	emitter.LightEmission = 1
+	emitter.LightInfluence = 0
+	emitter.Brightness = 2
+	emitter.LockedToPart = true -- they ride along with the weapon
+	emitter.ZOffset = 0.3
+	emitter.Parent = biggest
+	return emitter
+end
+
 -- Builds the parts for a weapon. Returns:
 --   model    a Model holding the parts (part 1 is named "Handle")
 --   offsets  each part's CFrame relative to the grip
@@ -918,6 +990,7 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 	if spec.Template then
 		local model, customOffsets = buildCustom(spec, anchored)
 		model.Name = weaponName
+		shine(model)
 		return model, customOffsets
 	end
 	local model = Instance.new("Model")
@@ -990,6 +1063,7 @@ function WeaponLooks.build(weaponName: string, anchored: boolean, fallbackLook):
 			end
 		end
 	end
+	shine(model)
 	return model, offsets
 end
 

@@ -8,6 +8,8 @@
 --           and X: grenades and traps), with their cooldowns, and medals
 --           for great plays above them
 --   Left:   the killstreak meter
+--   Top:    Rivals-style team score panels and timer (the faces under it
+--           are TopTen.client.lua), kill feed top right, key hints right
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -561,22 +563,34 @@ label({
 
 ---------------------------------------------------------------- Health and coins (bottom left)
 
+-- Rivals style: a long, slim green bar along the bottom-left, with the
+-- number just past its end
+local HEALTH_GREEN = Color3.fromRGB(110, 230, 80)
 local healthBack = box({
-	Size = UDim2.fromOffset(280, 28),
-	Position = UDim2.new(0, 20, 1, -48),
-	BackgroundColor3 = Color3.fromRGB(30, 30, 35),
-	BackgroundTransparency = 0.25,
+	Size = UDim2.fromOffset(300, 16),
+	Position = UDim2.new(0, 20, 1, -34),
+	BackgroundColor3 = Color3.fromRGB(25, 30, 45),
+	BackgroundTransparency = 0.3,
 })
-corner(healthBack, UDim.new(0, 8))
-outlineStroke(healthBack, 2)
-local healthTrail = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 220, 220), Parent = healthBack })
-corner(healthTrail, UDim.new(0, 8))
-local healthFill = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(90, 220, 90), Parent = healthBack })
-corner(healthFill, UDim.new(0, 8))
+corner(healthBack, UDim.new(0.5, 0))
+outlineStroke(healthBack, 2, Color3.fromRGB(15, 18, 30))
+local healthTrail = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 225, 225), Parent = healthBack })
+corner(healthTrail, UDim.new(0.5, 0))
+local healthFill = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = HEALTH_GREEN, Parent = healthBack })
+corner(healthFill, UDim.new(0.5, 0))
+-- A light top half makes the bar look rounded and glossy
+local healthShine = Instance.new("UIGradient")
+healthShine.Rotation = 90
+healthShine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 185))
+healthShine.Parent = healthFill
 local healthText = label({
-	Size = UDim2.fromScale(1, 1),
+	Size = UDim2.fromOffset(60, 24),
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(1, 10, 0.5, 0),
+	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "",
-	TextSize = 20,
+	TextSize = 22,
+	TextStrokeTransparency = 0.2,
 	ZIndex = 2,
 	Parent = healthBack,
 })
@@ -772,11 +786,11 @@ end)
 local sugarBox = box({
 	Size = UDim2.fromOffset(74, 74),
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, -201, 1, -20), -- left of the weapon pictures (Hotbar)
+	Position = UDim2.new(0.5, -201, 1, -26), -- left of the weapon pictures (Hotbar)
 	BackgroundColor3 = Color3.fromRGB(255, 245, 250),
-	BackgroundTransparency = 0.1,
+	BackgroundTransparency = 0,
 })
-corner(sugarBox, UDim.new(0, 14))
+corner(sugarBox, UDim.new(0, 10))
 local sugarStroke = outlineStroke(sugarBox, 3, SUGAR_PINK)
 local sugarIcon = box({
 	Size = UDim2.fromOffset(30, 40),
@@ -798,18 +812,16 @@ label({
 	TextStrokeTransparency = 1,
 	Parent = sugarBox,
 })
-local keyHint = label({
-	Size = UDim2.fromOffset(22, 22),
-	Position = UDim2.fromOffset(-6, -6),
-	BackgroundTransparency = 0,
-	BackgroundColor3 = Color3.fromRGB(40, 35, 45),
+label({
+	Size = UDim2.fromOffset(30, 20),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 1, 2),
 	Text = "H",
-	TextSize = 15,
-	TextStrokeTransparency = 1,
+	TextSize = 18,
+	TextStrokeTransparency = 0.2,
 	ZIndex = 3,
 	Parent = sugarBox,
 })
-corner(keyHint, UDim.new(0, 6))
 local sugarShade = box({
 	Size = UDim2.fromScale(1, 0),
 	BackgroundColor3 = Color3.fromRGB(20, 15, 25),
@@ -817,7 +829,7 @@ local sugarShade = box({
 	ZIndex = 2,
 	Parent = sugarBox,
 })
-corner(sugarShade, UDim.new(0, 14))
+corner(sugarShade, UDim.new(0, 10))
 local sugarTime = label({
 	Size = UDim2.fromScale(1, 1),
 	Text = "",
@@ -832,7 +844,10 @@ local sugarWasReady = true
 
 -- Three boxes, one for each ability key (Q, E, X): a picture of it, and a
 -- shade that drains while it recharges
-local GRENADE_ORANGE = Color3.fromRGB(255, 170, 60)
+-- Rivals style: glossy cyan squares with a dark blue rim, the key under each
+local GRENADE_ORANGE = Color3.fromRGB(20, 60, 135) -- rim while ready (name kept for the code below)
+local ABILITY_TOP = Color3.fromRGB(120, 225, 255)
+local ABILITY_BOTTOM = Color3.fromRGB(25, 135, 235)
 type AbilityBox = {
 	Box: Frame,
 	Stroke: UIStroke,
@@ -848,12 +863,26 @@ for slot, key in WeaponConfig.AbilityKeys do
 	local abilityBox = box({
 		Size = UDim2.fromOffset(74, 74),
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 201 + (slot - 1) * 82, 1, -20), -- right of the weapon pictures (Hotbar)
-		BackgroundColor3 = Color3.fromRGB(255, 248, 238),
-		BackgroundTransparency = 0.1,
+		Position = UDim2.new(0.5, 201 + (slot - 1) * 82, 1, -26), -- right of the weapon pictures (Hotbar)
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0,
 	})
-	corner(abilityBox, UDim.new(0, 14))
+	corner(abilityBox, UDim.new(0, 10))
 	local stroke = outlineStroke(abilityBox, 3, GRENADE_ORANGE)
+	local gloss = Instance.new("UIGradient")
+	gloss.Rotation = 90
+	gloss.Color = ColorSequence.new(ABILITY_TOP, ABILITY_BOTTOM)
+	gloss.Parent = abilityBox
+	-- Thin light rim just inside the dark one
+	local innerRim = box({
+		Size = UDim2.new(1, -6, 1, -6),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Parent = abilityBox,
+	})
+	corner(innerRim, UDim.new(0, 8))
+	outlineStroke(innerRim, 1.5, Color3.fromRGB(215, 245, 255)).Transparency = 0.3
 	local icon = Instance.new("ViewportFrame")
 	icon.Size = UDim2.fromOffset(52, 46)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -866,30 +895,29 @@ for slot, key in WeaponConfig.AbilityKeys do
 		Text = "",
 		TextSize = 13,
 		TextScaled = true,
-		TextColor3 = Color3.fromRGB(190, 110, 30),
+		TextColor3 = WHITE,
 		TextStrokeTransparency = 1,
+		Visible = false, -- Rivals shows just the picture; the name is in the loadout
 		Parent = abilityBox,
 	})
-	local keyLabel = label({
-		Size = UDim2.fromOffset(22, 22),
-		Position = UDim2.fromOffset(-6, -6),
-		BackgroundTransparency = 0,
-		BackgroundColor3 = Color3.fromRGB(40, 35, 45),
+	label({
+		Size = UDim2.fromOffset(30, 20),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 2),
 		Text = key,
-		TextSize = 15,
-		TextStrokeTransparency = 1,
+		TextSize = 18,
+		TextStrokeTransparency = 0.2,
 		ZIndex = 3,
 		Parent = abilityBox,
 	})
-	corner(keyLabel, UDim.new(0, 6))
 	local shade = box({
 		Size = UDim2.fromScale(1, 0),
-		BackgroundColor3 = Color3.fromRGB(20, 15, 25),
+		BackgroundColor3 = Color3.fromRGB(10, 20, 45),
 		BackgroundTransparency = 0.35,
 		ZIndex = 2,
 		Parent = abilityBox,
 	})
-	corner(shade, UDim.new(0, 14))
+	corner(shade, UDim.new(0, 10))
 	local timeLabel = label({
 		Size = UDim2.fromScale(1, 1),
 		Text = "",
@@ -1068,8 +1096,9 @@ local function updateFrame(dt: number)
 		local healing = character ~= nil and (character:GetAttribute("SugarHealUntil") or 0) > serverNow
 		healthFill.BackgroundColor3 = if healing
 			then SUGAR_PINK
-			else Color3.fromRGB(230, 60, 60):Lerp(Color3.fromRGB(90, 220, 90), fraction)
-		healthText.Text = "HP " .. math.ceil(humanoid.Health)
+			elseif fraction > 0.5 then HEALTH_GREEN
+			else Color3.fromRGB(235, 60, 55):Lerp(HEALTH_GREEN, fraction * 2)
+		healthText.Text = tostring(math.ceil(humanoid.Health))
 	end
 
 	-- Lobby: the vote menu sits at the bottom, so the ability boxes hide
@@ -1125,7 +1154,7 @@ local function updateFrame(dt: number)
 			local total = ((character :: Model):GetAttribute("Ability" .. slot .. "Total") :: number?) or (weapon and weapon.AbilityCooldown) or 12
 			ability.Shade.Size = UDim2.fromScale(1, if abilityReady then 0 else math.clamp(abilityLeft / total, 0, 1))
 			ability.Time.Text = if abilityReady then "" else tostring(math.ceil(abilityLeft))
-			ability.Stroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(90, 80, 95)
+			ability.Stroke.Color = if abilityReady then GRENADE_ORANGE else Color3.fromRGB(60, 66, 84)
 			if abilityReady and not ability.WasReady then
 				-- Ready again: a little pop
 				local pop = Instance.new("UIScale")
@@ -1153,7 +1182,7 @@ local function updateFrame(dt: number)
 			ammoLabel.Text = "Reloading..."
 			ammoLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
 		elseif ammo ~= nil then
-			ammoLabel.Text = ammo .. " / " .. (tool:GetAttribute("MagSize") or ammo)
+			ammoLabel.Text = ammo .. " | " .. (tool:GetAttribute("MagSize") or ammo)
 			ammoLabel.TextColor3 = if ammo == 0 then Color3.fromRGB(255, 90, 80) else WHITE
 		else
 			ammoLabel.Text = ""
@@ -1219,6 +1248,183 @@ local function myKills(): number
 	return if kills and kills:IsA("IntValue") then kills.Value else 0
 end
 
+-- Rivals-style score panels during a match: [ blue score ][ timer ][ red score ]
+-- as slanted glossy panels, with "First to 10!" on the left and the mode
+-- name on the right. Team Deathmatch shows the two teams; Free-for-All
+-- shows your kills (left) against the leader's (right).
+local SLANT = 14 -- degrees the panel edges lean
+local SCORE_SIZE = Vector2.new(150, 46)
+local TIMER_SIZE = Vector2.new(132, 46)
+local PANEL_DARK = Color3.fromRGB(14, 18, 34)
+local FFA_YOU = Color3.fromRGB(45, 140, 255)
+local FFA_LEADER = Color3.fromRGB(235, 45, 85)
+
+local scoreBar = box({
+	Name = "ScoreBar",
+	Size = UDim2.fromOffset(SCORE_SIZE.X * 2 + TIMER_SIZE.X + 8, SCORE_SIZE.Y + 6),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 8),
+	BackgroundTransparency = 1,
+	Visible = false,
+})
+
+-- A parallelogram: a tall rotated bar, cut to the panel's height by a
+-- clipping frame (a CanvasGroup doesn't cut rotated children)
+local function slantedPanel(size: Vector2, x: number, zIndex: number): UIGradient
+	local group = Instance.new("Frame")
+	group.BackgroundTransparency = 1
+	group.BorderSizePixel = 0
+	group.ClipsDescendants = true
+	group.Size = UDim2.fromOffset(size.X, size.Y)
+	group.AnchorPoint = Vector2.new(0.5, 0.5)
+	group.Position = UDim2.new(0.5, x, 0.5, 0)
+	group.ZIndex = zIndex
+	group.Parent = scoreBar
+	local angle = math.rad(SLANT)
+	local width = (size.X - size.Y * math.tan(angle)) * math.cos(angle)
+	local fill = box({
+		Size = UDim2.fromOffset(width, size.Y * 3),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Rotation = SLANT,
+		BackgroundColor3 = WHITE,
+		Parent = group,
+	})
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90 - SLANT -- straight down the screen
+	gradient.Parent = fill
+	return gradient
+end
+
+-- Each panel is a dark outline panel with the colored one just inside it
+local function scorePanel(size: Vector2, x: number): UIGradient
+	slantedPanel(size + Vector2.new(6, 6), x, 1).Color = ColorSequence.new(PANEL_DARK)
+	return slantedPanel(size, x, 2)
+end
+local function panelShade(color: Color3): ColorSequence
+	local light = color:Lerp(WHITE, 0.25)
+	local dark = color:Lerp(Color3.new(0, 0, 0), 0.25)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, light),
+		ColorSequenceKeypoint.new(0.5, color),
+		ColorSequenceKeypoint.new(1, dark),
+	})
+end
+
+local leftX = -(SCORE_SIZE.X + TIMER_SIZE.X) / 2 - 2
+local rightX = -leftX
+local leftPanel = scorePanel(SCORE_SIZE, leftX)
+local timerPanel = scorePanel(TIMER_SIZE, 0)
+timerPanel.Color = ColorSequence.new(Color3.fromRGB(48, 56, 84), Color3.fromRGB(26, 32, 54))
+local rightPanel = scorePanel(SCORE_SIZE, rightX)
+
+local function panelText(x: number, width: number, size: number): TextLabel
+	return label({
+		Size = UDim2.fromOffset(width, SCORE_SIZE.Y),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, x, 0.5, 0),
+		TextSize = size,
+		TextStrokeTransparency = 0.4,
+		Text = "",
+		ZIndex = 3,
+		Parent = scoreBar,
+	})
+end
+local leftScore = panelText(leftX, SCORE_SIZE.X - 20, 32)
+local timerText = panelText(0, TIMER_SIZE.X - 16, 30)
+local rightScore = panelText(rightX, SCORE_SIZE.X - 20, 32)
+-- Small names inside the panels' outer ends (team names, or YOU / LEADER)
+local function cornerCaption(x: number, align: Enum.TextXAlignment): TextLabel
+	return label({
+		Size = UDim2.fromOffset(SCORE_SIZE.X - 40, 14),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, x, 1, -2),
+		TextSize = 12,
+		TextXAlignment = align,
+		TextTransparency = 0.15,
+		TextStrokeTransparency = 0.6,
+		Text = "",
+		ZIndex = 3,
+		Parent = scoreBar,
+	})
+end
+local leftCaption = cornerCaption(leftX, Enum.TextXAlignment.Left)
+local rightCaption = cornerCaption(rightX, Enum.TextXAlignment.Right)
+
+local SIDE_TEXT = Color3.fromRGB(232, 236, 245)
+local goalText = label({
+	Size = UDim2.fromOffset(220, 30),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(0, -12, 0.5, 0),
+	TextSize = 24,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextColor3 = SIDE_TEXT,
+	TextStrokeTransparency = 0.5,
+	Text = "",
+	Parent = scoreBar,
+})
+local modeText = label({
+	Size = UDim2.fromOffset(240, 30),
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(1, 12, 0.5, 0),
+	TextSize = 24,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = SIDE_TEXT,
+	TextStrokeTransparency = 0.5,
+	Text = "",
+	Parent = scoreBar,
+})
+
+-- The best kill count of anyone but you (from the scoreboard list)
+local function leaderKills(): number
+	local raw = ReplicatedStorage:GetAttribute("Scoreboard")
+	if typeof(raw) ~= "string" then
+		return 0
+	end
+	local ok, list = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	local best = 0
+	if ok and typeof(list) == "table" then
+		for _, entry in list do
+			if typeof(entry) == "table" and entry.Name ~= player.Name and typeof(entry.Kills) == "number" then
+				best = math.max(best, entry.Kills)
+			end
+		end
+	end
+	return best
+end
+
+local function updateScoreBar(timeLeft: number)
+	local raw = ReplicatedStorage:GetAttribute("TeamScores")
+	local modeName = ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All"
+	timerText.Text = formatTime(timeLeft)
+	timerText.TextColor3 = if timeLeft <= 30 then Color3.fromRGB(255, 110, 100) else WHITE
+	modeText.Text = modeName
+	if typeof(raw) == "string" then
+		local ok, scores = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		scores = if ok and typeof(scores) == "table" then scores else {}
+		local first, second = GameConfig.Teams[1], GameConfig.Teams[2]
+		leftPanel.Color = panelShade(first.Color)
+		rightPanel.Color = panelShade(second.Color)
+		leftScore.Text = tostring(scores[first.Name] or 0)
+		rightScore.Text = tostring(scores[second.Name] or 0)
+		leftCaption.Text = string.upper(first.Name)
+		rightCaption.Text = string.upper(second.Name)
+		goalText.Text = string.format("First to %d!", GameConfig.TeamKillsToWin)
+	else
+		leftPanel.Color = panelShade(FFA_YOU)
+		rightPanel.Color = panelShade(FFA_LEADER)
+		leftScore.Text = tostring(myKills())
+		rightScore.Text = tostring(leaderKills())
+		leftCaption.Text = "YOU"
+		rightCaption.Text = "LEADER"
+		goalText.Text = string.format("First to %d!", GameConfig.KillsToWin)
+	end
+end
+
 local function teamScoreText(): string?
 	local raw = ReplicatedStorage:GetAttribute("TeamScores")
 	if typeof(raw) ~= "string" then
@@ -1235,17 +1441,14 @@ local function updateRound()
 	local message = ReplicatedStorage:GetAttribute("Message") or ""
 	-- (the label uses rich text, so "&" in a map name like "Bar & Diner" is escaped)
 	local mapName = string.gsub(ReplicatedStorage:GetAttribute("MapName") or "Random", "&", "&amp;")
+	scoreBar.Visible = state == "Playing" or state == "RoundOver"
+	roundLabel.Visible = not scoreBar.Visible
 	if state == "Playing" then
-		local modeName = ReplicatedStorage:GetAttribute("ModeName") or "Free-for-All"
-		local teams = teamScoreText()
-		if teams then
-			roundLabel.Text = string.format("%s   |   %s   |   first to %d", formatTime(timeLeft), teams, GameConfig.TeamKillsToWin)
-		else
-			roundLabel.Text = string.format("%s   |   %s on %s   |   Your kills: %d / %d", formatTime(timeLeft), modeName, mapName, myKills(), GameConfig.KillsToWin)
-		end
+		updateScoreBar(timeLeft)
 		banner.Visible = false
 	elseif state == "RoundOver" then
-		roundLabel.Text = "Match over"
+		updateScoreBar(0)
+		timerText.Text = "END"
 		banner.Text = message
 		banner.Visible = true
 	else
@@ -1292,60 +1495,184 @@ ReplicatedStorage:GetAttributeChangedSignal("Message"):Connect(updateRound)
 ReplicatedStorage:GetAttributeChangedSignal("MapName"):Connect(updateRound)
 updateRound()
 
----------------------------------------------------------------- Kill feed (left side)
+---------------------------------------------------------------- Kill feed (top right)
 
+-- Rivals style: one dark row per kill, "killer [weapon picture] victim",
+-- newest on top. Your own kills get a gold edge, your deaths a red one.
+local FEED_ROW = Color3.fromRGB(16, 20, 36)
+local FEED_KILLER = Color3.fromRGB(110, 200, 255)
+local FEED_VICTIM = Color3.fromRGB(255, 105, 105)
 local feed = box({
-	Size = UDim2.fromOffset(380, 160),
-	Position = UDim2.fromOffset(20, 212), -- under the Store, Loadout and Settings buttons
+	Name = "KillFeed",
+	Size = UDim2.fromOffset(420, 190),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 66),
 	BackgroundTransparency = 1,
 })
 local layout = Instance.new("UIListLayout")
 layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 layout.Padding = UDim.new(0, 4)
 layout.Parent = feed
+
+local function feedName(parent: Instance, text: string, color: Color3, order: number): TextLabel
+	return label({
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Text = text,
+		TextSize = 17,
+		TextColor3 = color,
+		TextStrokeTransparency = 0.6,
+		LayoutOrder = order,
+		Parent = parent,
+	})
+end
 
 local feedCount = 0
 killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string, weaponName: string?)
 	feedCount += 1
-	local text
-	if killerName then
-		local weapon = weaponName and WeaponConfig.Weapons[weaponName]
-		local icon = if weapon and weapon.Icon then weapon.Icon else "🍴"
-		text = string.format("%s  %s  %s", killerName, icon, victimName)
-	else
-		text = victimName .. " got eaten"
-	end
-	local line = label({
-		Size = UDim2.new(1, 0, 0, 24),
-		Text = text,
-		TextSize = 18,
-		TextXAlignment = Enum.TextXAlignment.Left,
+	local row = box({
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = FEED_ROW,
+		BackgroundTransparency = 0.2,
 		LayoutOrder = -feedCount, -- newest on top
-		TextColor3 = if killerName == player.Name then Color3.fromRGB(255, 220, 90)
-			elseif victimName == player.Name then Color3.fromRGB(255, 120, 110)
-			else WHITE,
 		Parent = feed,
 	})
-	-- Only keep the 5 newest lines
-	local lines = {}
+	corner(row, UDim.new(0, 6))
+	local edge = if killerName == player.Name then GOLD elseif victimName == player.Name then RED else nil
+	if edge then
+		outlineStroke(row, 2, edge)
+	end
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = UDim.new(0, 10)
+	padding.PaddingTop = UDim.new(0, 2)
+	padding.Parent = row
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowLayout.Padding = UDim.new(0, 8)
+	rowLayout.Parent = row
+
+	local picture: ViewportFrame? = nil
+	if killerName then
+		feedName(row, killerName, if killerName == player.Name then GOLD else FEED_KILLER, 1)
+		local weapon = weaponName and WeaponConfig.Weapons[weaponName]
+		if weapon then
+			-- A little picture of the weapon, like the reference game's feed
+			local view = Instance.new("ViewportFrame")
+			view.Size = UDim2.fromOffset(56, 26)
+			view.LayoutOrder = 2
+			WeaponPicture.setup(view)
+			view.BackgroundTransparency = 1
+			view.Parent = row
+			WeaponPicture.show(view, weaponName, 1, 1.1)
+			picture = view
+		else
+			feedName(row, "🍴", WHITE, 2)
+		end
+		feedName(row, victimName, if victimName == player.Name then RED else FEED_VICTIM, 3)
+	else
+		feedName(row, victimName, if victimName == player.Name then RED else FEED_VICTIM, 1)
+		feedName(row, "got eaten", SIDE_TEXT, 2)
+	end
+
+	-- Only keep the 5 newest rows
+	local rows = {}
 	for _, child in feed:GetChildren() do
-		if child:IsA("TextLabel") then
-			table.insert(lines, child)
+		if child:IsA("Frame") then
+			table.insert(rows, child)
 		end
 	end
-	if #lines > 5 then
-		table.sort(lines, function(a, b)
+	if #rows > 5 then
+		table.sort(rows, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		for i = 6, #lines do
-			lines[i]:Destroy()
+		for i = 6, #rows do
+			rows[i]:Destroy()
 		end
 	end
-	task.delay(5, function()
-		if line.Parent then
-			tween(line, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	task.delay(6, function()
+		if row.Parent then
+			tween(row, 0.5, { BackgroundTransparency = 1 })
+			for _, child in row:GetChildren() do
+				if child:IsA("TextLabel") then
+					tween(child, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+				elseif child:IsA("UIStroke") then
+					tween(child, 0.5, { Transparency = 1 })
+				end
+			end
+			if picture then
+				tween(picture, 0.5, { ImageTransparency = 1 })
+			end
 			task.wait(0.5)
-			line:Destroy()
+			row:Destroy()
 		end
 	end)
 end)
+
+---------------------------------------------------------------- Key hints (right side)
+
+-- Like the reference game's "Settings K / Slide C / Inspect V" list: a few
+-- handy keys down the right edge during a match (not on touch screens)
+local UserInputService = game:GetService("UserInputService")
+local KEY_HINTS = {
+	{ "Emotes", "G" },
+	{ "Slide", "C" },
+	{ "Sugar Heal", "H" },
+	{ "Quick Melee", "F" },
+	{ "Scoreboard", "Tab" },
+}
+local hints = box({
+	Name = "KeyHints",
+	Size = UDim2.fromOffset(200, #KEY_HINTS * 26),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 270),
+	BackgroundTransparency = 1,
+	Visible = false,
+})
+local hintLayout = Instance.new("UIListLayout")
+hintLayout.SortOrder = Enum.SortOrder.LayoutOrder
+hintLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+hintLayout.Padding = UDim.new(0, 4)
+hintLayout.Parent = hints
+for order, hint in KEY_HINTS do
+	local row = box({
+		Size = UDim2.fromOffset(200, 22),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = hints,
+	})
+	local keyWidth = math.max(22, 10 + 9 * #hint[2])
+	local keyBox = label({
+		Size = UDim2.fromOffset(keyWidth, 22),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		BackgroundTransparency = 0.15,
+		BackgroundColor3 = FEED_ROW,
+		Text = hint[2],
+		TextSize = 14,
+		TextStrokeTransparency = 1,
+		Parent = row,
+	})
+	corner(keyBox, UDim.new(0, 5))
+	label({
+		Size = UDim2.new(1, -keyWidth - 8, 1, 0),
+		Text = hint[1],
+		TextSize = 17,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = SIDE_TEXT,
+		TextStrokeTransparency = 0.45,
+		Parent = row,
+	})
+end
+local function updateHints()
+	hints.Visible = ReplicatedStorage:GetAttribute("RoundState") == "Playing"
+		and player:GetAttribute("InLobby") ~= true
+		and not (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateHints)
+player:GetAttributeChangedSignal("InLobby"):Connect(updateHints)
+updateHints()

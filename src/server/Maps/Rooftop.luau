@@ -11,7 +11,8 @@ local DECK_HEIGHT = 8
 local Rooftop = {
 	Name = "Rooftop Diner",
 	Description = "Open sky, high ground in the middle",
-	Lighting = { ClockTime = 17.7 }, -- sunset
+	Image = "rbxassetid://80082782577486", -- vote menu picture (a screenshot of the map)
+	Lighting = { ClockTime = 15 }, -- bright afternoon
 }
 
 local function umbrellaTable(parent: Instance, position: Vector3, color: Color3): BasePart
@@ -32,11 +33,11 @@ function Rooftop.build(parent: Instance)
 		Name = "Roof",
 		Size = Vector3.new(HALF * 2 + 4, 1, HALF * 2 + 4),
 		Position = Vector3.new(0, FLOOR_Y - 0.5, 0),
-		Color = Color3.fromRGB(110, 110, 115),
+		Color = Color3.fromRGB(192, 197, 210),
 		Material = Enum.Material.Concrete,
 	})
 	-- Low railing you can see over, plus invisible walls so nobody falls off
-	MapKit.walls(parent, HALF, HALF, 3.5, Color3.fromRGB(200, 60, 50))
+	MapKit.walls(parent, HALF, HALF, 3.5, Color3.fromRGB(58, 68, 100))
 	MapKit.walls(parent, HALF, HALF, 60, Color3.new(1, 1, 1), true)
 
 	-- Big diner sign on the north edge
@@ -63,12 +64,12 @@ function Rooftop.build(parent: Instance)
 		Name = "Deck",
 		Size = Vector3.new(30, DECK_HEIGHT, 30),
 		Position = Vector3.new(0, FLOOR_Y + DECK_HEIGHT / 2, 0),
-		Color = Color3.fromRGB(150, 105, 70),
+		Color = Color3.fromRGB(250, 190, 55),
 		Material = Enum.Material.WoodPlanks,
 	})
 	for _, dir in { Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(-1, 0, 0), Vector3.new(1, 0, 0) } do
 		local center = Vector3.new(0, FLOOR_Y + DECK_HEIGHT / 2, 0) + dir * 23
-		MapKit.ramp(parent, Vector3.new(10, DECK_HEIGHT, 16), CFrame.lookAt(center, center - dir), Color3.fromRGB(150, 105, 70), Enum.Material.WoodPlanks)
+		MapKit.ramp(parent, Vector3.new(10, DECK_HEIGHT, 16), CFrame.lookAt(center, center - dir), Color3.fromRGB(250, 190, 55), Enum.Material.WoodPlanks)
 	end
 	-- Cover on top of the deck
 	for _, p in { Vector3.new(-8, 0, -8), Vector3.new(8, 0, 8) } do
@@ -114,18 +115,18 @@ function Rooftop.build(parent: Instance)
 			Name = "TowerLeg",
 			Size = Vector3.new(1, 14, 1),
 			Position = Vector3.new(towerX + offset.X, FLOOR_Y + 7, towerZ + offset.Z),
-			Color = Color3.fromRGB(90, 70, 55),
+			Color = Color3.fromRGB(42, 48, 72),
 			Material = Enum.Material.Wood,
 		})
 	end
-	MapKit.cylinder(parent, "WaterTank", 10, 12, Vector3.new(towerX, FLOOR_Y + 14, towerZ), Color3.fromRGB(140, 95, 60), Enum.Material.WoodPlanks)
+	MapKit.cylinder(parent, "WaterTank", 10, 12, Vector3.new(towerX, FLOOR_Y + 14, towerZ), Color3.fromRGB(220, 85, 70), Enum.Material.WoodPlanks)
 	for i, p in { Vector3.new(50, 0, 55), Vector3.new(56, 0, 50), Vector3.new(56, 0, 56) } do
 		local height = 4 * i
 		MapKit.part(parent, {
 			Name = "Crate",
 			Size = Vector3.new(5, height, 5),
 			Position = Vector3.new(p.X, FLOOR_Y + height / 2, p.Z),
-			Color = Color3.fromRGB(150, 110, 70),
+			Color = Color3.fromRGB(248, 182, 50),
 			Material = Enum.Material.WoodPlanks,
 		})
 	end

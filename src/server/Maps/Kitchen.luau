@@ -11,6 +11,7 @@ local WALL_HEIGHT = 20
 local Kitchen = {
 	Name = "Pizza Kitchen",
 	Description = "Tight lanes between counters",
+	Image = "rbxassetid://121195588608315", -- vote menu picture (a screenshot of the map)
 }
 
 local STEEL = Color3.fromRGB(175, 180, 185)
@@ -31,11 +32,11 @@ function Kitchen.build(parent: Instance)
 		Name = "Floor",
 		Size = Vector3.new(HALF_X * 2 + 4, 1, HALF_Z * 2 + 4),
 		Position = Vector3.new(0, FLOOR_Y - 0.5, 0),
-		Color = Color3.fromRGB(170, 60, 50),
+		Color = Color3.fromRGB(192, 197, 210), -- light grey floor (reference-game palette)
 		Material = Enum.Material.Slate,
 	})
-	MapKit.checkerboard(parent, HALF_X, HALF_Z, 6, Color3.fromRGB(230, 220, 200))
-	MapKit.walls(parent, HALF_X, HALF_Z, WALL_HEIGHT, Color3.fromRGB(235, 240, 240))
+	MapKit.checkerboard(parent, HALF_X, HALF_Z, 6, Color3.fromRGB(165, 172, 190))
+	MapKit.walls(parent, HALF_X, HALF_Z, WALL_HEIGHT, Color3.fromRGB(58, 68, 100)) -- navy walls
 
 	-- Hanging light beams
 	for x = -40, 40, 20 do
@@ -59,7 +60,7 @@ function Kitchen.build(parent: Instance)
 			Name = "Oven",
 			Size = Vector3.new(14, 10, 8),
 			Position = Vector3.new(x, FLOOR_Y + 5, -HALF_Z + 4),
-			Color = Color3.fromRGB(150, 80, 60),
+			Color = Color3.fromRGB(205, 75, 60),
 			Material = Enum.Material.Brick,
 		})
 		local fire = MapKit.part(parent, {
@@ -106,7 +107,7 @@ function Kitchen.build(parent: Instance)
 				Name = "Shelf",
 				Size = Vector3.new(3, 10, 10),
 				Position = Vector3.new(x, FLOOR_Y + 5, z),
-				Color = Color3.fromRGB(120, 125, 130),
+				Color = Color3.fromRGB(42, 48, 72),
 				Material = Enum.Material.DiamondPlate,
 			})
 		end
@@ -159,7 +160,7 @@ function Kitchen.build(parent: Instance)
 			Name = "Crate",
 			Size = Vector3.new(4, 4, 4),
 			Position = Vector3.new(p.X, FLOOR_Y + 2, p.Z),
-			Color = Color3.fromRGB(150, 110, 70),
+			Color = Color3.fromRGB(248, 182, 50), -- yellow cover
 			Material = Enum.Material.WoodPlanks,
 		})
 	end
@@ -174,7 +175,7 @@ function Kitchen.build(parent: Instance)
 		Name = "DishRack",
 		Size = Vector3.new(8, 7, 3),
 		Position = Vector3.new(-30, FLOOR_Y + 3.5, 32),
-		Color = Color3.fromRGB(120, 125, 130),
+		Color = Color3.fromRGB(42, 48, 72),
 		Material = Enum.Material.DiamondPlate,
 	})
 

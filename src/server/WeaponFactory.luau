@@ -54,6 +54,8 @@ function WeaponFactory.build(weaponName: string, rarity: number, perks: Perks.To
 		sparkle.Brightness = 2
 		sparkle.Parent = handle
 	end
+	-- Twinkling star sparkles, more for rarer weapons (Commons have none)
+	WeaponLooks.addSparkles(tool, rarity, stats.RarityColor, 1)
 
 	-- The hand holds the model by its grip point (the model's origin)
 	tool.Grip = (offsets[handle] or CFrame.new()):Inverse()

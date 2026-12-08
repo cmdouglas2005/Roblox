@@ -234,6 +234,9 @@ local function hideRealTool(tool: Tool)
 	for _, descendant in tool:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			descendant.LocalTransparencyModifier = 1
+		elseif descendant:IsA("ParticleEmitter") and descendant.Name == "Sparkles" then
+			-- Other players see the real tool's sparkles; you see the first-person ones
+			descendant.Enabled = false
 		end
 	end
 end
@@ -245,6 +248,16 @@ local function setWeaponHidden(hidden: boolean)
 	weaponHidden = hidden
 	for _, piece in weaponPieces do
 		piece.Part.LocalTransparencyModifier = if hidden then 1 else 0
+	end
+	if weaponModel then
+		for _, descendant in weaponModel:GetDescendants() do
+			if descendant:IsA("ParticleEmitter") then
+				descendant.Enabled = not hidden
+				if hidden then
+					descendant:Clear()
+				end
+			end
+		end
 	end
 end
 
@@ -314,6 +327,8 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 	toolConnection = tool.DescendantAdded:Connect(function(descendant)
 		if descendant:IsA("BasePart") then
 			descendant.LocalTransparencyModifier = 1
+		elseif descendant:IsA("ParticleEmitter") and descendant.Name == "Sparkles" then
+			descendant.Enabled = false
 		end
 	end)
 	if not stats then
@@ -357,6 +372,8 @@ function Viewmodel.setTool(tool: Tool?, quick: boolean?)
 		spinCenter = if look and look.SpinCenter then look.SpinCenter * size else center / math.max(count, 1)
 		model.Parent = rig
 		weaponModel = model
+		-- Glossy star sparkles on rarer weapons, drawn at first-person size
+		WeaponLooks.addSparkles(model, (tool:GetAttribute("Rarity") :: number?) or 1, stats.RarityColor, size)
 	end
 	-- The piece of food your right hand throws (fries, nuggets)
 	if leftHanded and currentUse.Shot then
