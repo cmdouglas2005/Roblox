@@ -47,9 +47,9 @@ local DINER_X = -45 -- diner is west of this, pool hall east of -DINER_X
 local BRIDGE_Z0, BRIDGE_Z1 = 34, 42 -- the two bridges: Z 34..42 and -42..-34
 
 -- Colors
-local BRICK = Color3.fromRGB(58, 68, 100) -- navy walls, like the reference game
+local BRICK = Color3.fromRGB(58, 68, 100) -- navy walls (the clean arena palette, see Graphics)
 local WAINSCOT = Color3.fromRGB(38, 42, 60)
-local WOOD = Color3.fromRGB(250, 190, 55) -- stairs: bright yellow like the reference cover blocks
+local WOOD = Color3.fromRGB(250, 190, 55) -- stairs: bright yellow, like the cover blocks
 local DARK_WOOD = Color3.fromRGB(42, 48, 72) -- dark navy structure (columns, railings, counters)
 local PLANK = Color3.fromRGB(192, 197, 210) -- light grey floors and balconies
 local CREAM = Color3.fromRGB(245, 238, 222)

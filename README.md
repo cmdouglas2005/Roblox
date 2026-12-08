@@ -12,8 +12,10 @@ plays, and pick perks like double jump and dash.
 **The lobby:** a giant 80s retro food court, with a checkered floor, neon
 signs, palm trees, a big fountain under a skylight, a sunset mural, an arcade
 and a diner corner. Everyone waits here between matches, in third person so you
-can see your character. A menu pops up to vote for the next map (one vote
-each; click another map to move your vote). Keep it open to play the next
+can see your character. A menu pops up to vote for the next map: it offers
+3 random maps (never the one you just played, unless there aren't enough),
+each on a card with a picture of the map. One vote each; click another map
+to move your vote. Keep it open to play the next
 match. Close it with the X or **V** to stay in the lobby instead (to shop,
 change your loadout or practice): the match starts without you, and you can
 join it any time with **PLAY** (or **P**). The PLAY NEXT MATCH button (or
@@ -267,7 +269,11 @@ Your own traps never catch you (even after you respawn), and your own
 grenades and rockets never hurt you (they still push you). In Team Deathmatch
 your teammates' shots, grenades and traps don't hurt you either.
 
-**How it looks and feels:** bright, colorful lighting, flying food and sauce,
+**How it looks and feels:** bright, cool daylight under a clear blue sky,
+and a clean arena style: every map (and the lobby) is smoothed as it's built,
+with light grey grid floors, navy walls and yellow cover (turn it off with
+`CLEAN_STYLE` in `src/server/Graphics.luau`). Weapons are glossy, and rarer
+ones twinkle with star sparkles. There's flying food and sauce,
 cartoon outlines around every fighter, and your own arms (in dark chef
 sleeves) holding the food in first person. Weapons sway when you turn, bob when you
 run, lag a little when you start moving and lean into strafes, float when you
@@ -276,7 +282,7 @@ kick when you fire, tip down when you reload, and tilt when you slide. The
 camera leans slightly into strafes, and speed changes (aiming, crouching)
 ease in instead of snapping.
 Hits show a hit marker and a damage number (gold for headshots, red for the
-kill), the kill feed shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
+kill), the kill feed (top right) shows a little picture of the food that did it, getting hit flashes the screen edges red with an arrow pointing at
 whoever shot you, explosions shake the screen, and dashing or sliding
 widens the view for a moment (turn the shake and flashes down in
 **SETTINGS > COMFORT**).
@@ -325,10 +331,13 @@ Each match is 2.5 minutes, and its mode is picked at random:
 - **Free-for-All:** everyone for themselves. The first to 15 kills wins early.
 - **Team Deathmatch:** Team Ketchup (red) against Team Mustard (yellow), with
   bots on both teams. The first team to 40 kills wins early. Teammates have a
-  team-colored outline you can see through walls, and the score is at the top.
+  team-colored outline you can see through walls.
 
-A banner at the start says which mode it is (and your team). The top 10
-fighters show across the top of the screen with their face and kills (bots
+A banner at the start says which mode it is (and your team). During a match
+the top of the screen shows the score in two panels with the timer between
+them: the two teams in Team Deathmatch, or your kills against the leader's in
+Free-for-All. A few handy keys are listed down the right edge. The top 10
+fighters show under the score with their face and kills (bots
 included; in Team Deathmatch each face has its team's color). If you're
 further down, your own spot shows at the end. On phones the bar is smaller
 and shows the top 3: tap the arrow at its end to see all 10.
@@ -371,8 +380,9 @@ All the numbers are in plain files you can edit:
 - `src/shared/EmoteList.luau`: the emotes in the emote menu (G). Add an animation to `AnimationIds`, then a row here.
 - `src/server/WeaponAnimations.luau`: which weapon animation plays when (holds, shots, aimed shots, reloads, throws); `src/server/Emotes.luau` plays emotes; `src/server/CharacterAnimations.luau` swaps the sprint into players' running.
 - `src/shared/Crosshairs.luau`: the crosshair styles, which weapon uses which, the colors in Settings, and the other saved settings (screen shake, flashes).
-- `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote.
-- `src/server/Graphics.luau`: lighting, haze, glow and colors. It removes the
+- `src/server/Maps/`: one file per map. `Maps/init.luau` is the list of maps in the vote. Each map's `Image` is its picture on the vote card (a screenshot uploaded to Roblox); a map without one shows a dark card.
+- `src/server/Graphics.luau`: lighting, haze, glow and colors, and the clean
+  arena style (`CLEAN_STYLE`). It removes the
   extra Atmosphere, Bloom, SunRays and DepthOfField that a new Studio place
   comes with, because two of each washes the picture out.
 - `src/client/`: what each player's computer does: first-person arms (`Viewmodel`), camera feel (`CameraFx`), effects (`ClientVfx`), the screen (`Hud`), the crosshair (`Crosshair`), the top 10 bar (`TopTen`), the Tab scoreboard (`Scoreboard`), watching other fighters (`Spectate`, `SpectateCam`), the menus (`Store`, `Loadout`, `Settings`, `VoteMenu`, `DeathScreen`, `EmoteMenu`), loadout presets (`PresetData`), movement and weapons.

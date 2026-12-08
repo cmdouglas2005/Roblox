@@ -49,7 +49,7 @@ local COURT_X0, COURT_X1, COURT_Z = 94, 156, 53 -- the food court's open middle
 -- Colors
 local WHITE = Color3.fromRGB(250, 250, 248)
 local CREAM = Color3.fromRGB(244, 236, 222)
-local FLOOR = Color3.fromRGB(192, 197, 210) -- light grey (reference-game palette)
+local FLOOR = Color3.fromRGB(192, 197, 210) -- light grey (the clean arena palette, see Graphics)
 local NAVY = Color3.fromRGB(58, 68, 100)
 local NAVY_DARK = Color3.fromRGB(42, 48, 72)
 local YELLOW = Color3.fromRGB(250, 190, 55)

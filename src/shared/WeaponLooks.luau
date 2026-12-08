@@ -906,8 +906,8 @@ end
 
 ---------------------------------------------------------------- Shine
 
--- The reference game's weapons are glossy plastic: every weapon is drawn
--- smooth and a little shiny (Neon and Glass parts keep their own look).
+-- Weapons look like glossy plastic: every weapon is drawn smooth and a
+-- little shiny (Neon and Glass parts keep their own look).
 local GLOSS = 0.06 -- Reflectance: just enough to catch the sky and lights
 local KEEP_MATERIAL = {
 	[Enum.Material.Neon] = true,
@@ -926,9 +926,9 @@ local function shine(model: Model)
 	end
 end
 
--- Twinkling star sparkles around a weapon, more for rarer weapons (like
--- the reference game's skins). Commons have none. "scale" is how big the
--- weapon is drawn (1 = real size; first person draws it smaller).
+-- Twinkling star sparkles around a weapon, more for rarer weapons.
+-- Commons have none. "scale" is how big the weapon is drawn (1 = real
+-- size; first person draws it smaller).
 WeaponLooks.SparkleTexture = "rbxassetid://71127116854065"
 WeaponLooks.SparkleRate = { 0, 1.5, 3, 5, 7, 10 } -- per rarity, Common .. Mythic
 

@@ -94,7 +94,7 @@ type Slot = {
 local slots: { Slot } = {}
 
 local function makeSlot(order: number): Slot
-	-- Rivals style: a round face with a colored ring, its place ("#1")
+	-- A round face with a colored ring, its place ("#1")
 	-- above it and its kills below, straight on the game (no card)
 	local frame = UiKit.frame({
 		Size = UDim2.fromOffset(SLOT.X, SLOT.Y),

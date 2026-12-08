@@ -1,6 +1,6 @@
--- Graphics: the game's look, matched to the reference game (Rivals):
--- bright, cool daylight with soft shadows, a clear blue sky with puffy
--- clouds, almost no haze, punchy colors and a glow on bright things.
+-- Graphics: the game's look: bright, cool daylight with soft shadows, a
+-- clear blue sky, almost no haze, punchy colors and a glow on bright
+-- things (the 3D clouds are off, see VOLUMETRIC_CLOUDS).
 --
 -- CLEAN_STYLE also smooths every map (and the lobby) as it's built: gritty
 -- materials (brick, wood grain, marble, concrete, carpet...) become smooth

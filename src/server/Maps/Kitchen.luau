@@ -32,7 +32,7 @@ function Kitchen.build(parent: Instance)
 		Name = "Floor",
 		Size = Vector3.new(HALF_X * 2 + 4, 1, HALF_Z * 2 + 4),
 		Position = Vector3.new(0, FLOOR_Y - 0.5, 0),
-		Color = Color3.fromRGB(192, 197, 210), -- light grey floor (reference-game palette)
+		Color = Color3.fromRGB(192, 197, 210), -- light grey floor (the clean arena palette, see Graphics)
 		Material = Enum.Material.Slate,
 	})
 	MapKit.checkerboard(parent, HALF_X, HALF_Z, 6, Color3.fromRGB(165, 172, 190))

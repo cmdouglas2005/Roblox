@@ -8,8 +8,8 @@
 --           and X: grenades and traps), with their cooldowns, and medals
 --           for great plays above them
 --   Left:   the killstreak meter
---   Top:    Rivals-style team score panels and timer (the faces under it
---           are TopTen.client.lua), kill feed top right, key hints right
+--   Top:    team score panels and the timer (the faces under them are
+--           TopTen.client.luau), kill feed top right, key hints right
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -563,8 +563,8 @@ label({
 
 ---------------------------------------------------------------- Health and coins (bottom left)
 
--- Rivals style: a long, slim green bar along the bottom-left, with the
--- number just past its end
+-- A long, slim green bar along the bottom-left, with the number just
+-- past its end
 local HEALTH_GREEN = Color3.fromRGB(110, 230, 80)
 local healthBack = box({
 	Size = UDim2.fromOffset(300, 16),
@@ -844,7 +844,7 @@ local sugarWasReady = true
 
 -- Three boxes, one for each ability key (Q, E, X): a picture of it, and a
 -- shade that drains while it recharges
--- Rivals style: glossy cyan squares with a dark blue rim, the key under each
+-- Glossy cyan squares with a dark blue rim, the key under each
 local GRENADE_ORANGE = Color3.fromRGB(20, 60, 135) -- rim while ready (name kept for the code below)
 local ABILITY_TOP = Color3.fromRGB(120, 225, 255)
 local ABILITY_BOTTOM = Color3.fromRGB(25, 135, 235)
@@ -897,7 +897,7 @@ for slot, key in WeaponConfig.AbilityKeys do
 		TextScaled = true,
 		TextColor3 = WHITE,
 		TextStrokeTransparency = 1,
-		Visible = false, -- Rivals shows just the picture; the name is in the loadout
+		Visible = false, -- just the picture here; the name is in the loadout
 		Parent = abilityBox,
 	})
 	label({
@@ -1248,7 +1248,7 @@ local function myKills(): number
 	return if kills and kills:IsA("IntValue") then kills.Value else 0
 end
 
--- Rivals-style score panels during a match: [ blue score ][ timer ][ red score ]
+-- Score panels during a match: [ blue score ][ timer ][ red score ]
 -- as slanted glossy panels, with "First to 10!" on the left and the mode
 -- name on the right. Team Deathmatch shows the two teams; Free-for-All
 -- shows your kills (left) against the leader's (right).
@@ -1425,22 +1425,10 @@ local function updateScoreBar(timeLeft: number)
 	end
 end
 
-local function teamScoreText(): string?
-	local raw = ReplicatedStorage:GetAttribute("TeamScores")
-	if typeof(raw) ~= "string" then
-		return nil
-	end
-	local scores = HttpService:JSONDecode(raw)
-	local first, second = GameConfig.Teams[1].Name, GameConfig.Teams[2].Name
-	return string.format("%s %d : %d %s", teamText(first), scores[first] or 0, scores[second] or 0, teamText(second))
-end
-
 local function updateRound()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
 	local message = ReplicatedStorage:GetAttribute("Message") or ""
-	-- (the label uses rich text, so "&" in a map name like "Bar & Diner" is escaped)
-	local mapName = string.gsub(ReplicatedStorage:GetAttribute("MapName") or "Random", "&", "&amp;")
 	scoreBar.Visible = state == "Playing" or state == "RoundOver"
 	roundLabel.Visible = not scoreBar.Visible
 	if state == "Playing" then
@@ -1497,7 +1485,7 @@ updateRound()
 
 ---------------------------------------------------------------- Kill feed (top right)
 
--- Rivals style: one dark row per kill, "killer [weapon picture] victim",
+-- One dark row per kill, "killer [weapon picture] victim",
 -- newest on top. Your own kills get a gold edge, your deaths a red one.
 local FEED_ROW = Color3.fromRGB(16, 20, 36)
 local FEED_KILLER = Color3.fromRGB(110, 200, 255)
@@ -1561,7 +1549,7 @@ killFeed.OnClientEvent:Connect(function(killerName: string?, victimName: string,
 		feedName(row, killerName, if killerName == player.Name then GOLD else FEED_KILLER, 1)
 		local weapon = weaponName and WeaponConfig.Weapons[weaponName]
 		if weapon then
-			-- A little picture of the weapon, like the reference game's feed
+			-- A little picture of the weapon that did it
 			local view = Instance.new("ViewportFrame")
 			view.Size = UDim2.fromOffset(56, 26)
 			view.LayoutOrder = 2
@@ -1615,8 +1603,8 @@ end)
 
 ---------------------------------------------------------------- Key hints (right side)
 
--- Like the reference game's "Settings K / Slide C / Inspect V" list: a few
--- handy keys down the right edge during a match (not on touch screens)
+-- A few handy keys down the right edge during a match (not on touch
+-- screens)
 local UserInputService = game:GetService("UserInputService")
 local KEY_HINTS = {
 	{ "Emotes", "G" },
